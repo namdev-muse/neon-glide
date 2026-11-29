@@ -1,0 +1,62 @@
+# Neon Glide
+
+A 3D neon ice-slide puzzle. Slide a glowing light-prism across floating
+ice fields — it glides until a wall or stopper blocks it. Collect every
+energy core on your slide lines, then reach the exit gate before your
+moves run out. Planning the slide is the skill.
+
+![Menu](docs/screenshots/menu-1280x720.png)
+![Gameplay](docs/screenshots/gameplay-1280x720.png)
+
+## Status
+
+v0.1.0 — local M1 core. The GitHub repo and live site are pending the
+first milestone run of the sprint (repo creation + browser upload);
+until then, run it locally with `npm run serve` and open
+http://localhost:8944/.
+
+## How to play
+
+- Tap a direction (arrow keys / WASD, on-screen D-pad, or swipe) and the
+  prism slides that way until a wall stops it. Every slide costs 1 move
+  against the field's budget — even a slide straight into a wall.
+- Collect every energy core on your slide lines, then slide onto the
+  gold exit gate. The gate stays locked until all cores are gathered.
+- Spikes end the run on touch; sliding off an open edge drops the prism
+  into the void. Run out of moves and the field fails.
+- Score rewards clearing, cores, move efficiency and speed. Each clear
+  earns a rank: S (in par moves, fast), A (a clean clear), B (spent
+  slack moves slowly). Best score and rank are saved per field;
+  clearing a field unlocks the next.
+
+## Fields
+
+| # | Field | Cores | Par | Budget | Par time |
+|---|-------|-------|-----|--------|----------|
+| 1 | First Glide | 3 | 5 | 7 | 1:00 |
+| 2 | Crossdrift | 4 | 7 | 9 | 1:30 |
+| 3 | Void Ledge | 7 | 9 | 11 | 2:00 |
+
+Pars are solver-verified minima (BFS over position + cores collected);
+the bot harness replays each solution through the public slide hook and
+gates that no-input, spam-one-direction and random-slide bots all lose.
+
+## Tech
+
+- Three.js 0.160.0 via import map (CDN), no build step, static files.
+- `physics.js` is a pure simulation core (no DOM, no Three.js): grid
+  fields, cell-by-cell slide simulation, BFS solver, scoring and ranks.
+- `game.js` is the presentation layer: isometric-ish 3D scene, live
+  menu demo, Web Audio synth SFX + generative music, game-feel tiers
+  (trauma shake, hit-stop, pooled particles, flash, number pops).
+- Tests: `npm test` (smoke + bot gates), `npm run render-check`
+  (headless Chromium), `npm run screenshots` (size sweep).
+
+## Dev note
+
+Game #19 in the rolling sprint chain (the first 3D game of the next
+loop), built milestone-driven: quality over quantity, no feature-count
+target. M1 is the core: momentum sliding, 3 hand-crafted fields, live
+3D menu, full test harness. No auto-slide, no hint that names the next
+direction, no prediction oracle — the slide animation is feedback of
+the player's own action only.

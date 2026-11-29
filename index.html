@@ -1,0 +1,183 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no">
+<title>Neon Glide — 3D Neon Ice-Slide Puzzle</title>
+<meta name="description" content="Neon Glide: a 3D neon ice-slide puzzle. Slide the light-prism across floating ice fields, collect every core, and reach the gate before your moves run out.">
+<link rel="icon" type="image/svg+xml" href="favicon.svg">
+<link rel="stylesheet" href="style.css">
+<script type="importmap">
+{
+  "imports": {
+    "three": "https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js"
+  }
+}
+</script>
+</head>
+<body>
+<div id="game-container"></div>
+<div id="hit-flash" class="hit-flash" aria-hidden="true"></div>
+
+<!-- HUD -->
+<div id="hud" class="hidden">
+  <div class="hud-left">
+    <span id="hud-field">Field 1 — First Glide</span>
+    <span id="hud-time">0:00</span>
+    <span id="hud-score" class="hud-best">Score 0</span>
+  </div>
+  <div class="hud-mid">
+    <span id="hud-cores">Cores 0/3</span>
+    <span id="hud-moves" class="hud-moves"><span class="hud-moves-label">MOVES</span><span class="hud-moves-track"><span id="hud-moves-fill"></span></span><span id="hud-moves-left">7 left</span></span>
+  </div>
+  <div class="hud-right">
+    <button id="btn-mute-hud" class="icon-btn" type="button" aria-label="Toggle sound">Sound: On</button>
+    <button id="btn-pause" class="icon-btn" type="button" aria-label="Pause game">Pause</button>
+  </div>
+</div>
+<div id="hud-toast" class="hud-toast" aria-hidden="true"></div>
+<div id="pops" class="pops" aria-hidden="true"></div>
+<div id="sr-status" class="sr-only" role="status" aria-live="polite"></div>
+
+<!-- Touch D-pad -->
+<div id="touch-controls" class="hidden">
+  <div class="dpad" role="group" aria-label="Slide controls">
+    <button id="btn-slide-n" class="touch-btn dpad-n" type="button" aria-label="Slide north">&#9650;</button>
+    <button id="btn-slide-w" class="touch-btn dpad-w" type="button" aria-label="Slide west">&#9664;</button>
+    <button id="btn-slide-e" class="touch-btn dpad-e" type="button" aria-label="Slide east">&#9654;</button>
+    <button id="btn-slide-s" class="touch-btn dpad-s" type="button" aria-label="Slide south">&#9660;</button>
+  </div>
+</div>
+
+<!-- Main menu -->
+<div id="menu" class="overlay">
+  <div class="panel panel-menu">
+    <h1>NEON GLIDE</h1>
+    <p class="tagline">Slide the prism. Collect every core on your lines — then reach the gate before your moves run out.</p>
+    <p id="webgl-error" class="webgl-error hidden">3D graphics couldn't start in this browser — Neon Glide needs WebGL. Try a recent Chrome, Edge or Firefox on a device with graphics support.</p>
+    <div class="menu-col menu-actions">
+      <button id="btn-play" class="btn primary" type="button">Play</button>
+      <button id="btn-fields" class="btn" type="button">Fields</button>
+      <button id="btn-howto" class="btn" type="button">How to Play</button>
+      <button id="btn-settings" class="btn" type="button">Settings</button>
+      <button id="btn-mute-menu" class="btn small" type="button">Sound: On</button>
+      <p id="menu-best" class="menu-best"></p>
+      <p id="menu-hint" class="menu-best"></p>
+    </div>
+    <div class="menu-col menu-setup">
+      <div id="field-select" class="track-select" aria-label="Field select"></div>
+      <p id="field-hint" class="set-hint"></p>
+    </div>
+  </div>
+</div>
+
+<!-- Field select -->
+<div id="fields" class="overlay hidden">
+  <div class="panel">
+    <h2>Fields</h2>
+    <div id="field-grid" class="track-select" aria-label="All fields"></div>
+    <p id="fields-hint" class="set-hint"></p>
+    <button id="btn-fields-back" class="btn primary" type="button">Back to Menu</button>
+  </div>
+</div>
+
+<!-- How to play -->
+<div id="howto" class="overlay hidden">
+  <div class="panel">
+    <h2>How to Play</h2>
+    <ul class="howto-list">
+      <li>You steer a <strong>light-prism</strong> on a floating ice field. Tap a direction and the prism <strong>slides</strong> that way until a wall or stopper blocks it — it never stops halfway.</li>
+      <li>Every <strong>energy core</strong> on your slide lines is collected as you pass. Collect <strong>every core</strong>, then slide onto the <strong>gold exit gate</strong> to clear the field. The gate stays locked until all cores are gathered.</li>
+      <li>Every slide costs a <strong>move</strong> from the field's budget — even a slide straight into a wall. Run out and the field fails. <strong>Spikes</strong> end the run on touch, and sliding off an <strong>open edge</strong> drops the prism into the void.</li>
+      <li>Score comes from the clear, the cores, the moves you saved and your time. Each clear earns a <strong>rank</strong>: S (in par moves, fast), A (a clean clear), B (spent slack moves slowly). Clearing a field unlocks the next.</li>
+    </ul>
+    <h3>Controls</h3>
+    <ul class="howto-list">
+      <li>Arrow keys / WASD: slide the prism &middot; R: restart field &middot; P: pause &middot; M: mute</li>
+      <li>Mouse / touch: tap the on-screen D-pad, or swipe on the field to slide</li>
+      <li>Esc closes a panel &middot; Enter confirms on menus</li>
+    </ul>
+    <button id="btn-howto-close" class="btn primary" type="button">Got it</button>
+  </div>
+</div>
+
+<!-- Settings -->
+<div id="settings" class="overlay hidden">
+  <div class="panel">
+    <h2>Settings</h2>
+    <label class="slider-row">Volume
+      <input id="volume-range" type="range" min="0" max="100" value="60" aria-label="Volume">
+      <span id="volume-value">60%</span>
+    </label>
+    <label class="slider-row">Screen shake
+      <input id="shake-range" type="range" min="0" max="100" value="100" aria-label="Screen shake strength">
+      <span id="shake-value">100%</span>
+    </label>
+    <label class="toggle-row">Music
+      <input id="music-toggle" type="checkbox" checked aria-label="Music on or off">
+    </label>
+    <label class="toggle-row">Sound effects
+      <input id="sfx-toggle" type="checkbox" checked aria-label="Sound effects on or off">
+    </label>
+    <label class="toggle-row">Reduce flashing
+      <input id="reduce-flashing" type="checkbox" aria-label="Reduce flashing — no bright flashes">
+    </label>
+    <label class="slider-row">Text size
+      <select id="text-size-select" aria-label="Text size">
+        <option value="normal">Normal</option>
+        <option value="large">Large</option>
+        <option value="xlarge">Extra large</option>
+      </select>
+    </label>
+    <label class="toggle-row">High contrast
+      <input id="high-contrast-toggle" type="checkbox" aria-label="High contrast — brighter text and panels">
+    </label>
+    <p id="perf-line" class="perf-line">Performance: —</p>
+    <button id="btn-settings-close" class="btn primary" type="button">Back to Menu</button>
+  </div>
+</div>
+
+<!-- Field complete -->
+<div id="complete" class="overlay hidden">
+  <div class="panel">
+    <h2 id="complete-title">Field Cleared</h2>
+    <p id="complete-score" class="big-score">Score 0</p>
+    <p id="complete-parts"></p>
+    <p id="complete-detail"></p>
+    <p id="complete-best" class="complete-best"></p>
+    <p id="complete-rank" class="complete-best"></p>
+    <button id="btn-next" class="btn primary" type="button">Next Field</button>
+    <button id="btn-replay" class="btn" type="button">Glide Again</button>
+    <button id="btn-menu-complete" class="btn" type="button">Main Menu</button>
+  </div>
+</div>
+
+<!-- Field lost -->
+<div id="gameover" class="overlay hidden">
+  <div class="panel">
+    <h2 id="gameover-title">Field Failed</h2>
+    <p id="gameover-detail" class="gameover-detail"></p>
+    <p id="gameover-best" class="complete-best"></p>
+    <button id="btn-retry" class="btn primary" type="button">Try Again</button>
+    <button id="btn-menu-over" class="btn" type="button">Main Menu</button>
+  </div>
+</div>
+
+<!-- Pause -->
+<div id="pause" class="overlay hidden">
+  <div class="panel">
+    <h2>Paused</h2>
+    <button id="btn-resume" class="btn primary" type="button">Resume</button>
+    <button id="btn-restart" class="btn" type="button">Restart Field</button>
+    <button id="btn-quit" class="btn" type="button">Quit to Menu</button>
+    <label class="slider-row">Screen shake
+      <input id="shake-range-pause" type="range" min="0" max="100" value="100" aria-label="Screen shake strength">
+      <span id="shake-value-pause">100%</span>
+    </label>
+    <button id="btn-mute-pause" class="btn small" type="button">Sound: On</button>
+  </div>
+</div>
+
+<script type="module" src="game.js"></script>
+</body>
+</html>
