@@ -1,5 +1,26 @@
 # Neon Glide — Devlog
 
+## v0.5.0 — M5 polish & robustness
+
+Portrait framing fixed: the camera distance in portrait is now
+computed from the actual horizontal FOV (the old fixed 2.4x pullback
+overshot and left the field small with huge empty bands), and the
+field is lifted above the D-pad zone; the render check asserts the
+field fills 70–102% of the portrait width on screen. HUD honesty:
+cores now bank at full value (250) on a loss too — the loss penalty
+is the missing clear/efficiency/time bonuses, so the live HUD score
+is exactly what a failed run banks (at the old 100/core the endless
+total visibly dropped on a loss). Endless par time runs at the
+campaign rate (12s/move instead of 8), so a par-exact clear can earn
+rank S; the complete screen names the S condition when a clear
+didn't earn it. Spikes sit on red pads so the hazard cell reads
+across the field. Known-issue sweep from M1–M4 playtests: "1 depths"
+grammar fixed everywhere, the wall-denied toast no longer lingers
+onto the menu or end screens, ultrawide HUD scales up. FPS guard
+(render-scale step-down on demand) and the accessibility toggles
+(shake, reduce flashing, text size, high contrast) are asserted in
+the render check.
+
 ## v0.4.0 — M4 progression & depth
 
 Endless Glide: seeded scaling depths on the same slide core. Each
