@@ -1,4 +1,4 @@
-// Neon Glide v0.3.0 — pure simulation core (no DOM, no Three.js).
+// Neon Glide v0.4.0 — pure simulation core (no DOM, no Three.js).
 //
 // A 3D neon ice-slide puzzle: a glowing light-prism sits on a floating
 // ice field (grid). The ONE mechanic: momentum sliding. Tap a
@@ -21,7 +21,7 @@
 // Deterministic: fields are hand-built from fixed grids; the slide
 // and the solver give identical results for identical inputs.
 
-export const VERSION = '0.3.0';
+export const VERSION = '0.4.0';
 
 export const DIRS = {
   E: { x: 1, y: 0 },
@@ -478,6 +478,152 @@ export function solveFrom(field, x, y, collectedMask) {
   return null;
 }
 
+// ---------------------------------------------------------------- endless
+// M4: Endless Glide — seeded scaling depths. Each depth is a fresh
+// generated ice field (bigger, more cores, more stoppers, spikes from
+// depth 3, open void edges from depth 5, less budget slack as you
+// descend), verified solvable by the same BFS solver before it is
+// handed to the player. Generation is deterministic from (seed,
+// depth): the same pair always builds the same depth, so a restart
+// replays the identical run and the bot harness can gate every depth.
+//
+// Cores are placed constructively: only on cells crossed by a
+// non-lethal slide between reachable landing cells, so every core is
+// collectible by construction (random placement left most late-depth
+// cores off every slide line — measured, then fixed). The solver
+// still has the final say: a candidate whose par falls outside the
+// depth's band is rejected and the next candidate is drawn. Two
+// phases (strict band, then any solvable depth) so generation can
+// never hang or hand back an impossible puzzle.
+export const ENDLESS_ACCENTS = ['#22e6ff', '#ff3df0', '#b26bff', '#ffd23d', '#7dff4d', '#ff9f1c'];
+export function endlessCoreCount(depth) {
+  return Math.min(10, 2 + depth);
+}
+export function endlessSlackFrac(depth) {
+  // Budget slack above par shrinks as you descend: ~47% at depth 1
+  // (teaching), ~20% at depth 10, floored at 15% — the deeper you
+  // go, the fewer wasted slides you can afford.
+  return Math.max(0.15, 0.5 - depth * 0.03);
+}
+// Cells crossed by non-lethal slides between reachable landing cells
+// (the constructive core-placement surface for the generator).
+function slideLineCells(field) {
+  const seen = new Set([cellKey(field.start.x, field.start.y)]);
+  const queue = [{ x: field.start.x, y: field.start.y }];
+  const crossed = new Map();
+  while (queue.length > 0) {
+    const cur = queue.shift();
+    for (const dir of DIR_LIST) {
+      const s = simulateSlide(field, cur.x, cur.y, dir, 0);
+      if (s.outcome !== 'landed' && s.outcome !== 'exit') continue;
+      for (const c of s.path) crossed.set(cellKey(c.x, c.y), c);
+      const k = cellKey(s.x, s.y);
+      if (!seen.has(k)) { seen.add(k); queue.push({ x: s.x, y: s.y }); }
+    }
+  }
+  return crossed;
+}
+export function generateEndlessField(seed, depth) {
+  const cols = Math.min(16, 9 + Math.floor(depth / 2));
+  const rows = Math.min(16, 9 + Math.floor(depth / 2));
+  const coreTotal = endlessCoreCount(depth);
+  const wallTotal = Math.min(12, 2 + depth);
+  const spikeTotal = depth >= 3 ? Math.min(4, depth - 2) : 0;
+  const voidTotal = depth >= 5 ? Math.min(2, Math.floor((depth - 3) / 3)) : 0;
+  const minPar = 4 + Math.min(6, depth);
+  const maxPar = 16 + depth * 2;
+  const rng = mulberry32((Math.imul(seed + 1, 2654435761) + Math.imul(depth, 40503)) >>> 0);
+  const pick = (n) => Math.floor(rng() * n);
+  for (let phase = 0; phase < 2; phase++) {
+    for (let attempt = 0; attempt < 200; attempt++) {
+      const grid = Array.from({ length: rows }, (_, y) =>
+        Array.from({ length: cols }, (_, x) => (x === 0 || y === 0 || x === cols - 1 || y === rows - 1) ? '#' : '.'));
+      const start = { x: 1 + pick(2), y: 1 + pick(2) };
+      const exit = { x: cols - 2 - pick(2), y: rows - 2 - pick(2) };
+      if (Math.abs(exit.x - start.x) + Math.abs(exit.y - start.y) < Math.floor((cols + rows) * 0.55)) continue;
+      const taken = new Set([cellKey(start.x, start.y), cellKey(exit.x, exit.y)]);
+      const far = (x, y, d) => Math.abs(x - start.x) + Math.abs(y - start.y) >= d && Math.abs(x - exit.x) + Math.abs(y - exit.y) >= d;
+      let wallsPlaced = 0;
+      let guard = 0;
+      while (wallsPlaced < wallTotal && guard++ < 300) {
+        const x = 1 + pick(cols - 2);
+        const y = 1 + pick(rows - 2);
+        if (taken.has(cellKey(x, y)) || !far(x, y, 1)) continue;
+        taken.add(cellKey(x, y));
+        grid[y][x] = '#';
+        wallsPlaced++;
+      }
+      let spikesPlaced = 0;
+      guard = 0;
+      while (spikesPlaced < spikeTotal && guard++ < 300) {
+        const x = 1 + pick(cols - 2);
+        const y = 1 + pick(rows - 2);
+        if (taken.has(cellKey(x, y)) || !far(x, y, 2)) continue;
+        taken.add(cellKey(x, y));
+        grid[y][x] = '^';
+        spikesPlaced++;
+      }
+      let voidsPlaced = 0;
+      guard = 0;
+      while (voidsPlaced < voidTotal && guard++ < 100) {
+        const side = pick(4);
+        let x;
+        let y;
+        if (side === 0) { x = 1 + pick(cols - 2); y = 0; }
+        else if (side === 1) { x = 1 + pick(cols - 2); y = rows - 1; }
+        else if (side === 2) { x = 0; y = 1 + pick(rows - 2); }
+        else { x = cols - 1; y = 1 + pick(rows - 2); }
+        if (grid[y][x] !== '#') continue;
+        grid[y][x] = ' ';
+        voidsPlaced++;
+      }
+      grid[start.y][start.x] = 'S';
+      grid[exit.y][exit.x] = 'X';
+      const bare = parseField({
+        id: 'E' + depth, name: 'Depth ' + depth, hint: '', accent: '#22e6ff',
+        grid: grid.map((r) => r.join('')), budget: 0, parMoves: 0, parTime: 0,
+      });
+      const crossed = slideLineCells(bare);
+      const candidates = [...crossed.values()].filter((c) =>
+        !(c.x === start.x && c.y === start.y) && !(c.x === exit.x && c.y === exit.y) && far(c.x, c.y, 2));
+      if (candidates.length < coreTotal) continue;
+      for (let i = candidates.length - 1; i > 0; i--) {
+        const j = pick(i + 1);
+        [candidates[i], candidates[j]] = [candidates[j], candidates[i]];
+      }
+      const cores = [];
+      for (const c of candidates) {
+        if (cores.length >= coreTotal) break;
+        if (cores.some((o) => Math.abs(o.x - c.x) + Math.abs(o.y - c.y) < 3)) continue;
+        cores.push(c);
+      }
+      if (cores.length < coreTotal) continue;
+      for (const c of cores) grid[c.y][c.x] = 'C';
+      const field = parseField({
+        id: 'E' + depth,
+        name: 'Depth ' + depth,
+        hint: depth === 1
+          ? 'Endless Glide — clear depths to climb. One fail ends the run; every depth is deeper and tighter than the last.'
+          : `Endless depth ${depth} — collect every core, then the gate. The deeper you go, the less slack you get.`,
+        accent: ENDLESS_ACCENTS[(depth - 1) % ENDLESS_ACCENTS.length],
+        grid: grid.map((r) => r.join('')),
+        budget: 0, parMoves: 0, parTime: 0,
+      });
+      const sol = solve(field);
+      if (!sol) continue;
+      if (phase === 0 && (sol.moves < minPar || sol.moves > maxPar)) continue;
+      field.parMoves = sol.moves;
+      field.budget = sol.moves + Math.max(2, Math.round(sol.moves * endlessSlackFrac(depth)));
+      field.parTime = sol.moves * 8;
+      field.seed = seed;
+      field.depth = depth;
+      field.endless = true;
+      return field;
+    }
+  }
+  return null;
+}
+
 // ---------------------------------------------------------------- run state
 
 export function createRun(field) {
@@ -640,6 +786,7 @@ export function defaultSave() {
     version: 1,
     best: {}, // fieldId -> { score, moves, time, won, rank? }
     unlocked: 1, // highest field id unlocked
+    endless: { bestDepth: 0, bestScore: 0 }, // M4: Endless Glide bests (depths cleared, total score)
     settings: {
       muted: false, volume: 60, shake: 100, music: true, sfx: true,
       flash: true, textSize: 'normal', contrast: false,
@@ -659,10 +806,15 @@ export function parseSave(raw) {
       if (kept.rank !== undefined && !['S', 'A', 'B'].includes(kept.rank)) delete kept.rank;
       best[id] = kept;
     }
+    const endlessRaw = (s.endless && typeof s.endless === 'object') ? s.endless : {};
     return {
       version: 1,
       best,
       unlocked: Number.isInteger(s.unlocked) ? clamp(s.unlocked, 1, FIELDS.length) : 1,
+      endless: {
+        bestDepth: Number.isInteger(endlessRaw.bestDepth) && endlessRaw.bestDepth > 0 ? endlessRaw.bestDepth : 0,
+        bestScore: Number.isInteger(endlessRaw.bestScore) && endlessRaw.bestScore > 0 ? endlessRaw.bestScore : 0,
+      },
       settings: { ...d.settings, ...(s.settings || {}) },
     };
   } catch {
@@ -685,6 +837,14 @@ export function recordBest(save, fieldId, result) {
 }
 export function isFieldUnlocked(save, fieldId) {
   return fieldId <= save.unlocked;
+}
+// M4: bank an Endless Glide run's cleared depths + total score
+// (max-only, so a short run never erases a long one).
+export function recordEndlessBest(save, depthsCleared, totalScore) {
+  if (!save.endless) save.endless = { bestDepth: 0, bestScore: 0 };
+  if (depthsCleared > save.endless.bestDepth) save.endless.bestDepth = depthsCleared;
+  if (totalScore > save.endless.bestScore) save.endless.bestScore = totalScore;
+  return save;
 }
 
 // ---------------------------------------------------------------- feedback

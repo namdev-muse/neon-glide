@@ -57,11 +57,13 @@
     <p id="webgl-error" class="webgl-error hidden">3D graphics couldn't start in this browser — Neon Glide needs WebGL. Try a recent Chrome, Edge or Firefox on a device with graphics support.</p>
     <div class="menu-col menu-actions">
       <button id="btn-play" class="btn primary" type="button">Play</button>
+      <button id="btn-endless" class="btn" type="button">Endless Glide</button>
       <button id="btn-fields" class="btn" type="button">Fields</button>
       <button id="btn-howto" class="btn" type="button">How to Play</button>
       <button id="btn-settings" class="btn" type="button">Settings</button>
       <button id="btn-mute-menu" class="btn small" type="button">Sound: On</button>
       <p id="menu-best" class="menu-best"></p>
+      <p id="menu-endless-best" class="menu-best"></p>
       <p id="menu-hint" class="menu-best"></p>
     </div>
     <div class="menu-col menu-setup">
@@ -90,6 +92,7 @@
       <li>Every <strong>energy core</strong> on your slide lines is collected as you pass. Collect <strong>every core</strong>, then slide onto the <strong>gold exit gate</strong> to clear the field. The gate stays locked until all cores are gathered.</li>
       <li>Every slide costs a <strong>move</strong> from the field's budget — even a slide straight into a wall. Run out and the field fails. <strong>Spikes</strong> end the run on touch, and sliding off an <strong>open edge</strong> drops the prism into the void.</li>
       <li>Score comes from the clear, the cores, the moves you saved and your time. Each clear earns a <strong>rank</strong>: S (in par moves, fast), A (a clean clear), B (spent slack moves slowly). Clearing a field unlocks the next.</li>
+      <li><strong>Endless Glide</strong>: seeded depths that grow bigger and tighter the deeper you go — more cores, more stoppers, spikes, open edges, less slack. Clear a depth to climb to the next; one fail ends the run. Your best depths cleared and best total score are saved.</li>
     </ul>
     <h3>Controls</h3>
     <ul class="howto-list">

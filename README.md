@@ -10,10 +10,11 @@ moves run out. Planning the slide is the skill.
 
 ## Status
 
-v0.3.0 — M3 feel & juice: full feedback tiers timed to the slide
-(whoosh, ice-spray trail, core bursts as you pass, stop thud + ring),
-live HUD score, music that lifts with cores, pulsing spikes and an
-open-gate light beam. 12 hand-crafted fields live on GitHub Pages
+v0.4.0 — M4 progression & depth: Endless Glide mode (seeded scaling
+depths, solver-verified, best depths + total score saved) on top of
+the M3 feel pass (feedback tiers timed to the slide, live HUD score,
+music that lifts with cores). 12 hand-crafted fields plus endless
+depths, live on GitHub Pages
 at https://namdev-muse.github.io/neon-glide/ (repo
 https://github.com/namdev-muse/neon-glide). Run it locally with
 `npm run serve` and open http://localhost:8944/.
@@ -31,6 +32,11 @@ https://github.com/namdev-muse/neon-glide). Run it locally with
   earns a rank: S (in par moves, fast), A (a clean clear), B (spent
   slack moves slowly). Best score and rank are saved per field;
   clearing a field unlocks the next.
+- **Endless Glide**: seeded depths that grow bigger and tighter the
+  deeper you go — more cores, more stoppers, spikes from depth 3,
+  open void edges from depth 5, and less budget slack. Clear a depth
+  to climb to the next; one fail ends the run. Best depths cleared
+  and best total score are saved.
 
 ## Fields
 
@@ -74,6 +80,10 @@ difficulty curve (pars 5–18), mixing switchback snakes, spirals and
 vertical currents with detour cores, spikes and void edges. M3 is
 feel & juice: every event fires its feedback bundle (sound, particles,
 shake, flash, number pop) timed to the motion, the HUD score is live,
-and the generative music lifts as cores are eaten. No auto-slide, no
-hint that names the next direction, no prediction oracle — the slide
-animation is feedback of the player's own action only.
+and the generative music lifts as cores are eaten. M4 is progression
+& depth: Endless Glide (seeded, solver-verified scaling depths with
+constructively placed cores — every core sits on a reachable slide
+line by construction) plus per-field S/A/B ranks shown on field cards
+and the complete screen. No auto-slide, no hint that names the next
+direction, no prediction oracle — the slide animation is feedback of
+the player's own action only.

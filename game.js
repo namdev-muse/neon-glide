@@ -1,10 +1,11 @@
-// Neon Glide v0.3.0 — Three.js presentation layer.
+// Neon Glide v0.4.0 — Three.js presentation layer.
 // Pure sim lives in physics.js (no DOM, no Three.js). This file owns
 // rendering, input, audio, game feel and the screen stack.
 import * as THREE from 'three';
 import {
   VERSION, FIELDS, fieldById, createRun, slide, solveFrom, coresCollected,
-  movesLeft, rankFor, recordBest, defaultSave, parseSave, serializeSave,
+  movesLeft, rankFor, recordBest, recordEndlessBest, generateEndlessField,
+  defaultSave, parseSave, serializeSave,
   FEEDBACK, clamp, cellKey, liveScore, CORE_VALUE,
 } from './physics.js';
 
@@ -25,11 +26,15 @@ const settings = save.settings;
 const params = new URLSearchParams(location.search);
 const urlField = Number(params.get('field') || 0);
 const urlUnlock = params.get('unlock') === '1';
+const urlEndless = params.get('endless') === '1';
+const urlSeed = Number(params.get('seed') || 0);
 
 // ------------------------------------------------------------------ state
 const state = {
   phase: 'menu', // 'menu' | 'playing' | 'paused' | 'complete' | 'gameover'
   screenStack: ['menu'],
+  mode: 'campaign', // 'campaign' | 'endless' (M4)
+  endless: { seed: 1, depth: 1, totalScore: 0, cleared: 0 },
   fieldId: 1,
   run: null,
   demoRun: null,
@@ -50,7 +55,10 @@ const state = {
 const fxCounts = { slide: 0, stop: 0, core: 0, wall: 0, exitlocked: 0, spike: 0, void: 0, budget: 0, won: 0, denied: 0, queuefull: 0 };
 
 function currentField() {
-  return state.phase === 'menu' ? fieldById(1) : fieldById(state.fieldId);
+  // The active run owns the field (campaign fields and generated
+  // endless depths alike); the menu demo runs field 1.
+  const run = activeRun();
+  return run ? run.field : fieldById(1);
 }
 function activeRun() {
   return state.phase === 'menu' ? state.demoRun : state.run;
@@ -591,10 +599,15 @@ function updateHud() {
   const run = state.run;
   if (!run) return;
   const field = run.field;
-  $('hud-field').textContent = `Field ${field.id} — ${field.name}`;
+  $('hud-field').textContent = state.mode === 'endless'
+    ? `Endless Glide · Depth ${state.endless.depth}`
+    : `Field ${field.id} — ${field.name}`;
   $('hud-time').textContent = fmtTime(run.time);
-  // Live score: cores banked so far (bonuses land on the clear).
-  $('hud-score').textContent = 'Score ' + liveScore(run);
+  // Live score: cores banked so far (bonuses land on the clear). In
+  // endless the HUD shows the run total so far plus this depth's live
+  // score — current run state only, never a stale max (Tide lesson).
+  const banked = state.mode === 'endless' ? state.endless.totalScore : 0;
+  $('hud-score').textContent = 'Score ' + (banked + liveScore(run));
   const coresNow = coresCollected(run);
   const coresEl = $('hud-cores');
   coresEl.textContent = `Cores ${coresNow}/${field.cores.length}`;
@@ -619,6 +632,7 @@ function updateHud() {
 function startField(id) {
   const field = fieldById(id);
   if (!field) return;
+  state.mode = 'campaign';
   state.fieldId = id;
   lastHudCores = -1;
   state.run = createRun(field);
@@ -635,6 +649,41 @@ function startField(id) {
   startMusic();
   toast(field.hint, 3);
 }
+// M4: Endless Glide — seeded scaling depths. One fail ends the run;
+// the total score and cleared-depth count bank into the endless bests.
+function startEndless(seed) {
+  state.mode = 'endless';
+  state.endless = {
+    seed: Number.isInteger(seed) && seed > 0 ? seed : (Date.now() % 100000) + 1,
+    depth: 1, totalScore: 0, cleared: 0,
+  };
+  loadEndlessDepth(1);
+}
+function loadEndlessDepth(depth) {
+  const field = generateEndlessField(state.endless.seed, depth);
+  if (!field) { quitToMenu(); return; } // generator never returns null in practice
+  state.endless.depth = depth;
+  lastHudCores = -1;
+  state.run = createRun(field);
+  state.anim = null;
+  state.inputQueue = [];
+  state.lastDenied = null;
+  state.readyTimer = 0.6;
+  state.phase = 'playing';
+  resetScreens(null);
+  buildFieldScene(field);
+  syncPrism(true);
+  updateHud();
+  ensureAudio();
+  startMusic();
+  toast(field.hint, 3);
+}
+function restartCurrent() {
+  // Endless restart replays the current depth (same seed + depth =
+  // the identical puzzle); campaign restart replays the field.
+  if (state.mode === 'endless') loadEndlessDepth(state.endless.depth);
+  else startField(state.fieldId);
+}
 function startDemo() {
   state.demoRun = createRun(fieldById(1));
   state.demoStep = 0;
@@ -644,6 +693,7 @@ function startDemo() {
 }
 function quitToMenu() {
   state.phase = 'menu';
+  state.mode = 'campaign';
   state.autopilot = false;
   resetScreens('menu');
   renderFieldCards();
@@ -665,24 +715,43 @@ function resumeGame() {
 function onRunEnd() {
   const run = state.run;
   const field = run.field;
+  const endless = state.mode === 'endless';
   if (run.phase === 'won') {
-    recordBest(save, field.id, { won: true, score: run.score, moves: run.moves, time: run.time, run });
-    persistSave();
+    if (endless) {
+      // Bank this depth into the run total; bests bank when the run
+      // ends. Replaying an already-cleared depth never double-banks.
+      if (state.endless.depth > state.endless.cleared) {
+        state.endless.totalScore += run.score;
+        state.endless.cleared = state.endless.depth;
+      }
+    } else {
+      recordBest(save, field.id, { won: true, score: run.score, moves: run.moves, time: run.time, run });
+      persistSave();
+    }
     state.phase = 'complete';
-    $('complete-title').textContent = field.id === FIELDS.length ? 'All Fields Clear' : 'Field Cleared';
+    $('complete-title').textContent = endless
+      ? `Depth ${state.endless.depth} Cleared`
+      : (field.id === FIELDS.length ? 'All Fields Clear' : 'Field Cleared');
     $('complete-score').textContent = 'Score ' + run.score;
     const p = run.scoreParts;
     $('complete-parts').textContent = `Clear ${p.clear} + Cores ${p.cores} + Efficiency ${p.efficiency} + Time ${p.time} = ${run.score}`;
-    $('complete-detail').textContent = `${field.name} cleared in ${run.moves} slides · ${fmtTime(run.time)} · par ${field.parMoves} slides`;
-    const best = save.best[field.id];
-    $('complete-best').textContent = best ? `Best ${best.score}` : '';
+    $('complete-detail').textContent = endless
+      ? `Depth ${state.endless.depth} cleared in ${run.moves} slides · ${fmtTime(run.time)} · par ${field.parMoves} slides · Endless total ${state.endless.totalScore}`
+      : `${field.name} cleared in ${run.moves} slides · ${fmtTime(run.time)} · par ${field.parMoves} slides`;
+    if (endless) {
+      $('complete-best').textContent = save.endless.bestScore > 0
+        ? `Endless best: ${save.endless.bestDepth} depths · ${save.endless.bestScore} pts` : '';
+    } else {
+      const best = save.best[field.id];
+      $('complete-best').textContent = best ? `Best ${best.score}` : '';
+    }
     const rank = rankFor(run);
     const rankEl = $('complete-rank');
     rankEl.textContent = rank ? 'RANK ' + rank : '';
     rankEl.className = 'complete-best complete-rank-badge' + (rank ? ' rank-' + rank : '');
-    $('btn-next').classList.toggle('hidden', field.id >= FIELDS.length);
-    $('btn-next').textContent = 'Next Field';
-    pushScreen('complete', field.id >= FIELDS.length ? 'btn-replay' : 'btn-next');
+    $('btn-next').classList.toggle('hidden', !endless && field.id >= FIELDS.length);
+    $('btn-next').textContent = endless ? 'Next Depth' : 'Next Field';
+    pushScreen('complete', !endless && field.id >= FIELDS.length ? 'btn-replay' : 'btn-next');
   } else {
     state.phase = 'gameover';
     const why = {
@@ -690,10 +759,19 @@ function onRunEnd() {
       void: 'The prism slid off the edge into the void.',
       budget: 'Out of moves — the field goes dark.',
     }[run.failReason] || 'The run ended.';
-    $('gameover-title').textContent = 'Field Failed';
-    $('gameover-detail').textContent = `${why} Cores ${coresCollected(run)}/${field.cores.length} · ${run.moves} slides used.`;
-    const best = save.best[field.id];
-    $('gameover-best').textContent = best ? `Best ${best.score}` : '';
+    if (endless) {
+      state.endless.totalScore += run.score; // cores banked on the loss
+      recordEndlessBest(save, state.endless.cleared, state.endless.totalScore);
+      persistSave();
+      $('gameover-title').textContent = 'Endless Run Over';
+      $('gameover-detail').textContent = `${why} Depth ${state.endless.depth} reached · ${state.endless.cleared} depths cleared · Total score ${state.endless.totalScore}.`;
+      $('gameover-best').textContent = `Endless best: ${save.endless.bestDepth} depths · ${save.endless.bestScore} pts`;
+    } else {
+      $('gameover-title').textContent = 'Field Failed';
+      $('gameover-detail').textContent = `${why} Cores ${coresCollected(run)}/${field.cores.length} · ${run.moves} slides used.`;
+      const best = save.best[field.id];
+      $('gameover-best').textContent = best ? `Best ${best.score}` : '';
+    }
     pushScreen('gameover', 'btn-retry');
   }
 }
@@ -961,6 +1039,8 @@ function updateMenuLines() {
   }
   $('menu-best').textContent = bestTotal > 0
     ? `Best total ${bestTotal} · Ranks S×${ranks.S} A×${ranks.A} B×${ranks.B}` : '';
+  $('menu-endless-best').textContent = save.endless.bestScore > 0
+    ? `Endless best: ${save.endless.bestDepth} depths · ${save.endless.bestScore} pts` : '';
   $('menu-hint').textContent = '';
 }
 
@@ -1043,7 +1123,10 @@ function info() {
   if (prism && camera) prismScreen = worldToScreen(prism.position.x, prism.position.y, prism.position.z);
   return {
     phase: state.phase,
-    fieldId: state.phase === 'menu' ? 1 : state.fieldId,
+    mode: state.mode,
+    fieldId: state.phase === 'menu' ? 1 : (run ? run.field.id : state.fieldId),
+    depth: state.mode === 'endless' ? state.endless.depth : null,
+    endlessTotal: state.mode === 'endless' ? state.endless.totalScore : null,
     x: run ? run.x : null,
     y: run ? run.y : null,
     moves: run ? run.moves : 0,
@@ -1129,6 +1212,7 @@ function wire() {
     el.addEventListener('mouseenter', () => playSfx('tick'));
   };
   press('btn-play', () => startField(state.selectedField || 1));
+  press('btn-endless', () => startEndless());
   press('btn-fields', () => pushScreen('fields', 'btn-fields-back'));
   press('btn-fields-back', () => popScreen('btn-play'));
   press('btn-howto', () => pushScreen('howto', 'btn-howto-close'));
@@ -1137,11 +1221,18 @@ function wire() {
   press('btn-settings-close', () => popScreen('btn-play'));
   press('btn-pause', pauseGame);
   press('btn-resume', resumeGame);
-  press('btn-restart', () => startField(state.fieldId));
+  press('btn-restart', () => restartCurrent());
   press('btn-quit', quitToMenu);
-  press('btn-next', () => startField(Math.min(FIELDS.length, state.fieldId + 1)));
-  press('btn-replay', () => startField(state.fieldId));
-  press('btn-retry', () => startField(state.fieldId));
+  press('btn-next', () => {
+    if (state.mode === 'endless') loadEndlessDepth(state.endless.depth + 1);
+    else startField(Math.min(FIELDS.length, state.fieldId + 1));
+  });
+  press('btn-replay', () => restartCurrent());
+  press('btn-retry', () => {
+    // Endless: a fresh run on the same seed, so the retry is fair.
+    if (state.mode === 'endless') startEndless(state.endless.seed);
+    else startField(state.fieldId);
+  });
   press('btn-menu-complete', quitToMenu);
   press('btn-menu-over', quitToMenu);
   const mute = () => setMuted(!settings.muted);
@@ -1183,7 +1274,7 @@ function wire() {
     }
     if (e.code === 'KeyM') { setMuted(!settings.muted); return; }
     if (e.code === 'KeyR' && (state.phase === 'playing' || state.phase === 'paused' || state.phase === 'complete' || state.phase === 'gameover')) {
-      startField(state.fieldId);
+      restartCurrent();
       return;
     }
     const dir = KEY_DIRS[e.code];
@@ -1213,7 +1304,9 @@ applySettings();
 renderFieldCards();
 updateMenuLines();
 wire();
-if (urlField >= 1 && urlField <= FIELDS.length) {
+if (urlEndless) {
+  startEndless(urlSeed > 0 ? urlSeed : undefined);
+} else if (urlField >= 1 && urlField <= FIELDS.length) {
   state.selectedField = urlField;
   startField(urlField);
 } else {
@@ -1236,6 +1329,16 @@ window.__glide = {
   fps: fpsInfo,
   slide: (dir) => queueSlide(dir),
   startField,
+  startEndless,
+  endlessInfo: () => ({
+    mode: state.mode,
+    seed: state.endless.seed,
+    depth: state.endless.depth,
+    totalScore: state.endless.totalScore,
+    cleared: state.endless.cleared,
+    bestDepth: save.endless.bestDepth,
+    bestScore: save.endless.bestScore,
+  }),
   pause: pauseGame,
   resume: resumeGame,
   quitToMenu,
