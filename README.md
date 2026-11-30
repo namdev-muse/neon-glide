@@ -10,17 +10,13 @@ moves run out. Planning the slide is the skill.
 
 ## Status
 
-v0.5.0 — M5 polish & robustness: portrait camera framing (the field
-fills the phone width instead of floating in empty bands), honest
-scoring (cores bank at full value win or lose, so the HUD never
-promises points a loss claws back), fair endless rank times (par
-time at the campaign rate, so a par-exact clear can earn S), the
-rank-S condition named on the complete screen, spike pads for
-readability, ultrawide HUD scaling, and the FPS guard + accessibility
-toggles asserted in the render check. On top of M4's Endless Glide
-(seeded scaling depths, solver-verified, bests saved) and the M3 feel
-pass. 12 hand-crafted fields plus endless
-depths, live on GitHub Pages
+v1.0.0 — release: the exact M5 playtested build, version-bumped with
+no gameplay changes. 12 hand-crafted fields plus Endless Glide
+(seeded scaling depths, solver-verified, bests saved), per-field
+S/A/B ranks, full game-feel tiers, portrait framing computed from
+the real horizontal FOV, honest scoring (cores bank at full value
+win or lose), and the FPS guard + accessibility toggles asserted in
+the render check. Live on GitHub Pages
 at https://namdev-muse.github.io/neon-glide/ (repo
 https://github.com/namdev-muse/neon-glide). Run it locally with
 `npm run serve` and open http://localhost:8944/.
@@ -94,6 +90,8 @@ and the complete screen. M5 is polish & robustness: portrait framing
 computed from the real horizontal FOV (screen-space asserted in the
 render check), HUD honesty (full-value core banking on a loss, no
 stale state), fair rank times, and a known-issue sweep from the
-M1–M4 playtests. No auto-slide, no hint that names the next
-direction, no prediction oracle — the slide animation is feedback of
-the player's own action only.
+M1–M4 playtests. M6 is the release: version 1.0.0, README +
+screenshots refreshed, final live playthrough, release tag — no
+gameplay changes from the playtested M5 build. No auto-slide, no
+hint that names the next direction, no prediction oracle — the slide
+animation is feedback of the player's own action only.

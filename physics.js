@@ -1,4 +1,4 @@
-// Neon Glide v0.5.0 — pure simulation core (no DOM, no Three.js).
+// Neon Glide v1.0.0 — pure simulation core (no DOM, no Three.js).
 //
 // A 3D neon ice-slide puzzle: a glowing light-prism sits on a floating
 // ice field (grid). The ONE mechanic: momentum sliding. Tap a
@@ -21,7 +21,7 @@
 // Deterministic: fields are hand-built from fixed grids; the slide
 // and the solver give identical results for identical inputs.
 
-export const VERSION = '0.5.0';
+export const VERSION = '1.0.0';
 
 export const DIRS = {
   E: { x: 1, y: 0 },
