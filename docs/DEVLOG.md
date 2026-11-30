@@ -1,5 +1,23 @@
 # Neon Glide — Devlog
 
+## v0.4.0 — M4 progression & depth
+
+Endless Glide: seeded scaling depths on the same slide core. Each
+depth is a fresh generated field (9×9 → 16×16, cores 3 → 10,
+stoppers, spikes from depth 3, open void edges from depth 5, budget
+slack shrinking 47% → 15%), verified solvable by the BFS solver
+inside a par band before it reaches the player. Cores are placed
+constructively — only on cells crossed by a non-lethal slide
+between reachable landing cells — after measurement showed random
+placement left most late-depth cores off every slide line (depths
+8+ unsolvable). Generation is deterministic from (seed, depth), so
+a retry replays the identical run. One fail ends the run; best
+depths cleared and best total score are saved and shown on the
+menu. Per-field S/A/B ranks (saved since M1) are shown as badges on
+field cards and the complete screen, with a rank tally on the menu.
+Bot gates: the decision bot rides endless depths 1–10 on two seeds;
+random-slide and spam bots fail depths 1–3.
+
 ## v0.3.0 — M3 feel & juice
 
 Feedback bundles are now timed to the motion instead of the input:
