@@ -1,4 +1,4 @@
-// Neon Glide v0.4.0 — headless browser render check.
+// Neon Glide v0.5.0 — headless browser render check.
 // Serves the game dir over local HTTP, loads it in a headless browser,
 // and asserts the M1 core + M2 field craft, by hook and by eye:
 //   - the menu renders over a LIVE 3D demo (the solver glides the prism
@@ -133,7 +133,7 @@ try {
     const b = document.getElementById('btn-play');
     return b && !b.classList.contains('hidden') && b.textContent.includes('Play');
   }));
-  check('no version text on the player-facing menu', !/v0\.4\.0|0\.4\.0/.test(menuText), menuText.slice(0, 200));
+  check('no version text on the player-facing menu', !/v0\.5\.0|0\.5\.0/.test(menuText), menuText.slice(0, 200));
   check('no engine text on the player-facing menu', !/three\.js|canvas 2d|webgl/i.test(menuText));
   check('menu lists 12 fields', await page.evaluate(() => window.__glide.fields.length === 12));
   const demo1 = await page.evaluate(() => window.__glide.info());
@@ -222,6 +222,12 @@ try {
     /^RANK [SAB]$/.test(document.getElementById('complete-rank').textContent.trim())));
   check('rank badge carries its tier color class', await page.evaluate(() =>
     /rank-[SAB]/.test(document.getElementById('complete-rank').className)));
+  // M5: the S-condition hint appears only when the clear didn't earn S.
+  check('rank hint is empty on an S clear, named otherwise', await page.evaluate(() => {
+    const rank = document.getElementById('complete-rank').textContent.trim();
+    const hint = document.getElementById('complete-rank-hint').textContent;
+    return rank === 'RANK S' ? hint === '' : /Rank S: clear in \d+ slides or fewer within \d+:\d\d\./.test(hint);
+  }), await page.evaluate(() => document.getElementById('complete-rank').textContent + ' / ' + document.getElementById('complete-rank-hint').textContent));
   check('solve bundle fired (won counter)', await page.evaluate(() => window.__glide.feel().fxCounts.won >= 1));
   check('best score is saved after the clear', await page.evaluate(() => {
     const s = window.__glide.save;
@@ -303,6 +309,31 @@ try {
   check('spike slide fails the run with the spike bundle', await page2.evaluate(() =>
     window.__glide.feel().fxCounts.spike >= 1 &&
     document.getElementById('gameover-detail').textContent.includes('spikes')));
+  // M5: quitting to the menu must not leave the wall-denied toast
+  // lingering over the menu.
+  await page2.evaluate(() => window.__glide.startField(1));
+  await page2.waitForTimeout(800);
+  await page2.evaluate(() => window.__glide.slide('N'));
+  await page2.waitForFunction(() => window.__glide.info().lastDenied === 'wall', null, { timeout: 5000 });
+  check('wall-denied toast is showing during play', await page2.evaluate(() =>
+    document.getElementById('hud-toast').classList.contains('show')));
+  await page2.evaluate(() => window.__glide.quitToMenu());
+  await page2.waitForFunction(() => window.__glide.state.phase === 'menu', null, { timeout: 5000 });
+  check('quit to menu hides the toast (no linger)', await page2.evaluate(() =>
+    !document.getElementById('hud-toast').classList.contains('show')));
+  // M5: a non-S clear names what S takes. Waste one slide into the
+  // wall, then let the autopilot clear at par+1 -> RANK A + hint.
+  await page2.evaluate(() => window.__glide.startField(1));
+  await page2.waitForTimeout(800);
+  await page2.evaluate(() => window.__glide.slide('N'));
+  await page2.waitForFunction(() => window.__glide.info().moves === 1, null, { timeout: 5000 });
+  await page2.evaluate(() => window.__glide.autopilot(true));
+  await page2.waitForFunction(() => window.__glide.state.phase === 'complete', null, { timeout: 60000 });
+  await page2.evaluate(() => window.__glide.autopilot(false));
+  check('par+1 clear ranks A and names the S condition', await page2.evaluate(() =>
+    document.getElementById('complete-rank').textContent.trim() === 'RANK A' &&
+    document.getElementById('complete-rank-hint').textContent.includes('Rank S: clear in 5 slides or fewer within 1:00.')),
+    await page2.evaluate(() => document.getElementById('complete-rank').textContent + ' / ' + document.getElementById('complete-rank-hint').textContent));
   await context2.close();
 
   // --- ?field=3 playtest path ----------------------------------------------------
@@ -399,11 +430,20 @@ try {
   check('gameover screen names the endless best', await pageE.evaluate(() =>
     document.getElementById('gameover-best').textContent.includes('Endless best')),
     await pageE.evaluate(() => document.getElementById('gameover-best').textContent));
+  // M5 grammar: "1 depth", never "1 depths" (this run banked exactly 1).
+  check('endless best line uses singular "1 depth"', await pageE.evaluate(() => {
+    const t = document.getElementById('gameover-best').textContent;
+    return !/\b1 depths\b/.test(t) && t.includes('1 depth ·');
+  }), await pageE.evaluate(() => document.getElementById('gameover-best').textContent));
   await pageE.evaluate(() => window.__glide.quitToMenu());
   await pageE.waitForFunction(() => window.__glide.state.phase === 'menu', null, { timeout: 5000 });
   check('menu carries the endless best line', await pageE.evaluate(() =>
     document.getElementById('menu-endless-best').textContent.includes('Endless best')),
     await pageE.evaluate(() => document.getElementById('menu-endless-best').textContent));
+  check('menu endless line uses singular "1 depth"', await pageE.evaluate(() => {
+    const t = document.getElementById('menu-endless-best').textContent;
+    return !/\b1 depths\b/.test(t) && t.includes('1 depth ·');
+  }), await pageE.evaluate(() => document.getElementById('menu-endless-best').textContent));
   await contextE.close();
 
   // --- toggles + FPS guard -------------------------------------------------------
@@ -470,6 +510,11 @@ try {
       const r = hud.getBoundingClientRect();
       return !hud.classList.contains('hidden') && r.width > 0 && r.top >= 0;
     }));
+  // M5 portrait framing, screen-space asserted: the field fills the
+  // portrait width (not tiny with empty bands) without clipping off it.
+  const portraitSpan = await pageP.evaluate(() => window.__glide.info().fieldSpanFrac);
+  check('portrait field fills the width (span frac 0.7-1.02)',
+    portraitSpan > 0.7 && portraitSpan < 1.02, `frac=${portraitSpan}`);
   await pageP.screenshot({ timeout: 120000, path: path.join(SHOTS_DIR, 'portrait-gameplay.png') });
   console.log('render-check: portrait shot captured');
   await contextP.close();

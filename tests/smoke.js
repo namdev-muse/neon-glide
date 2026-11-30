@@ -1,11 +1,11 @@
-// Neon Glide v0.4.0 — smoke tests for the pure sim (physics.js).
+// Neon Glide v0.5.0 — smoke tests for the pure sim (physics.js).
 // Run: node tests/smoke.js
 import {
   VERSION, FIELDS, fieldById, createRun, startRun, slide, solve, solveFrom,
   simulateSlide, rankFor, coresCollected, movesLeft, maskCount, isFloor,
   isWall, isSpike, coreAt, defaultSave, serializeSave, parseSave,
   recordBest, recordEndlessBest, isFieldUnlocked, FEEDBACK, FEEDBACK_TIERS, FEEDBACK_LAYERS,
-  liveScore, CORE_VALUE, generateEndlessField, endlessCoreCount, endlessSlackFrac,
+  liveScore, CORE_VALUE, CORE_VALUE_LOSS, generateEndlessField, endlessCoreCount, endlessSlackFrac,
 } from '../physics.js';
 
 let passed = 0;
@@ -16,7 +16,7 @@ function check(name, cond, extra) {
 }
 
 console.log('smoke: Neon Glide ' + VERSION);
-check('version is 0.4.0', VERSION === '0.4.0', VERSION);
+check('version is 0.5.0', VERSION === '0.5.0', VERSION);
 check('12 fields defined', FIELDS.length === 12);
 check('solver pars strictly increasing (difficulty curve)', FIELDS.every((f, i) => i === 0 || f.parMoves > FIELDS[i - 1].parMoves),
   FIELDS.map((f) => f.parMoves).join(','));
@@ -198,6 +198,15 @@ check('field 1 budget is par + 2 (teaching slack)', FIELDS[0].budget === FIELDS[
   const win = startRun(1);
   for (const d of solve(win.field).path) slide(win, d);
   check('liveScore is the final score after a win', liveScore(win) === win.score && win.score > CORE_VALUE);
+  // M5 HUD honesty: a loss banks cores at the same value the HUD
+  // showed during play — no visible clawback on the end screen.
+  check('loss core value equals the live HUD core value', CORE_VALUE_LOSS === CORE_VALUE, `loss=${CORE_VALUE_LOSS} live=${CORE_VALUE}`);
+  const loss = startRun(1);
+  slide(loss, 'E'); // 1 core banked live
+  while (loss.phase === 'playing') slide(loss, 'N'); // burn the budget into the wall
+  check('budget loss banks the collected core at full value',
+    loss.phase === 'lost' && coresCollected(loss) === 1 && loss.score === CORE_VALUE && liveScore(loss) === CORE_VALUE,
+    `phase=${loss.phase} cores=${coresCollected(loss)} score=${loss.score}`);
 }
 {
   check('feedback bundles cover every event', ['slide', 'stop', 'core', 'wall', 'exitlocked', 'spike', 'void', 'budget', 'won', 'denied', 'queuefull'].every((k) => FEEDBACK[k]));
@@ -216,6 +225,10 @@ check('field 1 budget is par + 2 (teaching slack)', FIELDS[0].budget === FIELDS[
     JSON.stringify(generateEndlessField(42, 2).grid) !== JSON.stringify(a.grid));
   check('endless: depth 1 is solver-verified with budget above par',
     solve(a).moves === a.parMoves && a.budget > a.parMoves, `par=${a.parMoves} budget=${a.budget}`);
+  // M5: endless par time runs at the campaign rate (12s/move) so a
+  // par-exact clear can earn rank S (at 8s/move it still ranked A).
+  check('endless: par time is parMoves x 12 (campaign rate, S reachable)',
+    a.parTime === a.parMoves * 12, `parTime=${a.parTime} par=${a.parMoves}`);
   check('endless: depth 1 core count matches the scale', a.cores.length === endlessCoreCount(1));
   check('endless: core count scales up with depth', endlessCoreCount(8) > endlessCoreCount(1) && endlessCoreCount(99) === 10);
   check('endless: slack shrinks with depth', endlessSlackFrac(10) < endlessSlackFrac(1) && endlessSlackFrac(99) === 0.15);
