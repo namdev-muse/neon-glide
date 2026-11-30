@@ -1,7 +1,7 @@
-// Neon Glide v0.1.0 — size sweep screenshots.
+// Neon Glide v0.2.0 — size sweep screenshots.
 // Serves the game dir over local HTTP and captures the menu + gameplay
-// at 1280x720, 2560x1080 and 1080x2340 (portrait), plus a field-3
-// framing shot. Inspect every shot by eye: no clipped or overlapping
+// at 1280x720, 2560x1080 and 1080x2340 (portrait), plus field-3 and
+// field-12 framing shots. Inspect every shot by eye: no clipped or overlapping
 // elements, no cut-off text, HUD fits, prism/cores/spikes/gate legible.
 // The 1280x720 menu + gameplay shots are also copied to
 // docs/screenshots/ for the README.
@@ -110,7 +110,7 @@ try {
     console.log(`screenshots: gameplay-${size.name}.png saved`);
     await context.close();
   }
-  // Field-3 framing shot (Void Ledge — 5 cores, spikes, open edge, violet accent).
+  // Field-3 framing shot (Void Ledge — 7 cores, spikes, open edge, violet accent).
   {
     const context = await browser.newContext({ viewport: { width: 1280, height: 720 }, timezoneId: 'Asia/Bangkok', hasTouch: true });
     const page = await context.newPage();
@@ -123,6 +123,21 @@ try {
     await page.waitForTimeout(4000);
     await page.screenshot({ path: path.join(SHOTS_DIR, 'field3-1280x720.png'), timeout: 120000 });
     console.log('screenshots: field3-1280x720.png saved');
+    await context.close();
+  }
+  // Field-12 framing shot (Zero Drift — largest field, 15 cores, spikes + void edges).
+  {
+    const context = await browser.newContext({ viewport: { width: 1280, height: 720 }, timezoneId: 'Asia/Bangkok', hasTouch: true });
+    const page = await context.newPage();
+    page.on('console', (msg) => { if (msg.type() === 'error') errors.push('field12 console: ' + msg.text()); });
+    page.on('pageerror', (err) => errors.push('field12 pageerror: ' + String(err)));
+    await page.route(THREE_URL, (route) => route.fulfill({ path: cached }));
+    await page.goto(`http://127.0.0.1:${port}/?field=12`, { waitUntil: 'domcontentloaded', timeout: 30000 });
+    await page.waitForFunction(() => window.__glide && window.__glide.state.phase === 'playing', null, { timeout: 30000 });
+    await page.evaluate(() => window.__glide.autopilot(true));
+    await page.waitForTimeout(4000);
+    await page.screenshot({ path: path.join(SHOTS_DIR, 'field12-1280x720.png'), timeout: 120000 });
+    console.log('screenshots: field12-1280x720.png saved');
     await context.close();
   }
   fs.mkdirSync(DOCS_DIR, { recursive: true });

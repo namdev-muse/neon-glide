@@ -1,19 +1,20 @@
-// Neon Glide v0.1.0 — headless browser render check.
+// Neon Glide v0.2.0 — headless browser render check.
 // Serves the game dir over local HTTP, loads it in a headless browser,
-// and asserts the M1 core, by hook and by eye:
+// and asserts the M1 core + M2 field craft, by hook and by eye:
 //   - the menu renders over a LIVE 3D demo (the solver glides the prism
 //     on field 1 behind the menu), with no version/engine text
 //     anywhere the player can see, one clear primary Play action,
-//     and 3 field cards
+//     and 12 field cards
 //   - Play starts field 1 with the HUD; sliding moves the prism ON
 //     SCREEN (screen-space asserted) and collects the first core
 //   - named denied cues: sliding into a wall names the reason and
 //     spends the move (Tide lesson), never silence
-//   - the autopilot (solver bot) clears field 1 and field 3 in the
-//     real browser, the complete screen shows score + parts + rank,
-//     the best score is saved, field 2 unlocks
+//   - the autopilot (solver bot) clears field 1, field 3 and field 12
+//     in the real browser, the complete screen shows score + parts +
+//     rank, the best score is saved, field 2 unlocks
 //   - pause focuses Resume; Enter resumes
-//   - ?field=3 jumps straight into field 3 (the playtest path)
+//   - ?field=3 and ?field=12 jump straight into those fields (the
+//     playtest path); field 12 is the last field (All Fields Clear)
 //   - feel state returns to rest; shake/flash/music toggles work; the
 //     FPS guard steps the DPR cap down on a 2x-DPI page
 //   - portrait layout fits with the HUD visible
@@ -132,9 +133,9 @@ try {
     const b = document.getElementById('btn-play');
     return b && !b.classList.contains('hidden') && b.textContent.includes('Play');
   }));
-  check('no version text on the player-facing menu', !/v0\.1\.0|0\.1\.0/.test(menuText), menuText.slice(0, 200));
+  check('no version text on the player-facing menu', !/v0\.2\.0|0\.2\.0/.test(menuText), menuText.slice(0, 200));
   check('no engine text on the player-facing menu', !/three\.js|canvas 2d|webgl/i.test(menuText));
-  check('menu lists 3 fields', await page.evaluate(() => window.__glide.fields.length === 3));
+  check('menu lists 12 fields', await page.evaluate(() => window.__glide.fields.length === 12));
   const demo1 = await page.evaluate(() => window.__glide.info());
   check('live demo prism exists behind the menu', demo1.phase === 'menu' && demo1.x !== null, JSON.stringify(demo1));
   await page.waitForTimeout(4000);
@@ -148,8 +149,8 @@ try {
   // --- field select ---------------------------------------------------------
   await page.click('#btn-fields');
   await page.waitForFunction(() => !document.getElementById('fields').classList.contains('hidden'), null, { timeout: 5000 });
-  check('field select shows 3 field cards', await page.evaluate(() => document.querySelectorAll('#field-grid .track-card').length === 3));
-  check('field 1 unlocked, fields 2-3 locked on a fresh save', await page.evaluate(() => {
+  check('field select shows 12 field cards', await page.evaluate(() => document.querySelectorAll('#field-grid .track-card').length === 12));
+  check('field 1 unlocked, fields 2-12 locked on a fresh save', await page.evaluate(() => {
     const cards = [...document.querySelectorAll('#field-grid .track-card')];
     return !cards[0].disabled && cards.slice(1).every((c) => c.disabled);
   }));
@@ -294,12 +295,31 @@ try {
   await page3.evaluate(() => window.__glide.autopilot(true));
   await page3.waitForFunction(() => window.__glide.state.phase === 'complete', null, { timeout: 120000 });
   check('autopilot clears field 3 (all cores collected)', await page3.evaluate(() => window.__glide.state.run.phase === 'won'));
-  check('last-field complete screen hides Next, titles All Fields Clear', await page3.evaluate(() =>
-    document.getElementById('btn-next').classList.contains('hidden') &&
-    document.getElementById('complete-title').textContent === 'All Fields Clear'));
+  check('mid-field complete screen shows Next, titles Field Cleared', await page3.evaluate(() =>
+    !document.getElementById('btn-next').classList.contains('hidden') &&
+    document.getElementById('complete-title').textContent === 'Field Cleared'));
   await page3.screenshot({ timeout: 120000, path: path.join(SHOTS_DIR, 'field3-1280x720.png') });
   console.log('render-check: field 3 shot captured');
   await context3.close();
+
+  // --- ?field=12 last-field playtest path -----------------------------------------
+  const context12 = await browser.newContext({ viewport: { width: 1280, height: 720 }, timezoneId: 'Asia/Bangkok' });
+  const page12 = await newPage(context12, 'field12');
+  await page12.goto(`http://127.0.0.1:${port}/?field=12`, { waitUntil: 'domcontentloaded', timeout: 30000 });
+  await page12.waitForFunction(() => window.__glide, null, { timeout: 30000 });
+  await page12.waitForFunction(() => window.__glide.state.phase === 'playing', null, { timeout: 5000 });
+  check('?field=12 jumps straight into field 12', await page12.evaluate(() => window.__glide.state.fieldId === 12));
+  const c12 = await page12.evaluate(() => window.__glide.info());
+  check('field 12 has 15 cores', c12.total === 15, JSON.stringify(c12));
+  await page12.evaluate(() => window.__glide.autopilot(true));
+  await page12.waitForFunction(() => window.__glide.state.phase === 'complete', null, { timeout: 180000 });
+  check('autopilot clears field 12 (all cores collected)', await page12.evaluate(() => window.__glide.state.run.phase === 'won'));
+  check('last-field complete screen hides Next, titles All Fields Clear', await page12.evaluate(() =>
+    document.getElementById('btn-next').classList.contains('hidden') &&
+    document.getElementById('complete-title').textContent === 'All Fields Clear'));
+  await page12.screenshot({ timeout: 120000, path: path.join(SHOTS_DIR, 'field12-1280x720.png') });
+  console.log('render-check: field 12 shot captured');
+  await context12.close();
 
   // --- toggles + FPS guard -------------------------------------------------------
   const contextG = await browser.newContext({ viewport: { width: 1280, height: 720 }, timezoneId: 'Asia/Bangkok' });
@@ -383,4 +403,4 @@ try {
 }
 
 if (failures.length > 0) { console.error(`render-check: ${failures.length} failure(s)`); process.exit(1); }
-console.log(`render-check: PASS — shots in ${SHOTS_DIR} — INSPECT BY EYE (menu, fields, gameplay, field 3, portrait)`);
+console.log(`render-check: PASS — shots in ${SHOTS_DIR} — INSPECT BY EYE (menu, fields, gameplay, field 3, field 12, portrait)`);
