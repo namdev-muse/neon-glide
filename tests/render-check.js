@@ -1,4 +1,4 @@
-// Neon Glide v0.2.0 — headless browser render check.
+// Neon Glide v0.3.0 — headless browser render check.
 // Serves the game dir over local HTTP, loads it in a headless browser,
 // and asserts the M1 core + M2 field craft, by hook and by eye:
 //   - the menu renders over a LIVE 3D demo (the solver glides the prism
@@ -133,7 +133,7 @@ try {
     const b = document.getElementById('btn-play');
     return b && !b.classList.contains('hidden') && b.textContent.includes('Play');
   }));
-  check('no version text on the player-facing menu', !/v0\.2\.0|0\.2\.0/.test(menuText), menuText.slice(0, 200));
+  check('no version text on the player-facing menu', !/v0\.3\.0|0\.3\.0/.test(menuText), menuText.slice(0, 200));
   check('no engine text on the player-facing menu', !/three\.js|canvas 2d|webgl/i.test(menuText));
   check('menu lists 12 fields', await page.evaluate(() => window.__glide.fields.length === 12));
   const demo1 = await page.evaluate(() => window.__glide.info());
@@ -183,6 +183,17 @@ try {
     document.getElementById('hud-moves-left').textContent.includes('6 left')));
   check('slide bundle fired (slide counter)', await page.evaluate(() => window.__glide.feel().fxCounts.slide >= 1));
   check('core bundle fired (core counter)', await page.evaluate(() => window.__glide.feel().fxCounts.core >= 1));
+  // The stop bundle fires when the glide lands; headless rendering
+  // runs slower than real time, so wait for the counter, not a clock.
+  await page.waitForFunction(() => window.__glide.feel().fxCounts.stop >= 1, null, { timeout: 15000 });
+  check('stop bundle fired on landing (stop counter)', true);
+  check('slide trail particles are alive after the glide', await page.evaluate(() => window.__glide.feel().particlesAlive > 0),
+    await page.evaluate(() => String(window.__glide.feel().particlesAlive)));
+  check('HUD score is live during play (250 after first core)', await page.evaluate(() =>
+    document.getElementById('hud-score').textContent.includes('250') && window.__glide.info().score === 250),
+    await page.evaluate(() => document.getElementById('hud-score').textContent + ' / ' + window.__glide.info().score));
+  check('music lifts with the first core (lift >= 1)', await page.evaluate(() => window.__glide.audio().lift >= 1),
+    await page.evaluate(() => JSON.stringify(window.__glide.audio())));
   check('MOVES meter tracks the budget (fill ~86% after 1 of 7 spent)', await page.evaluate(() => {
     const w = parseFloat(document.getElementById('hud-moves-fill').style.width);
     return w > 82 && w < 90;
@@ -281,6 +292,17 @@ try {
   check('MOVES meter pulses low at 2 moves left', await page2.evaluate(() =>
     document.getElementById('hud-moves-fill').classList.contains('low') &&
     document.getElementById('hud-moves-left').textContent.includes('2 left')));
+  // Spike fail fires its bundle on arrival and names the fail.
+  await page2.evaluate(() => window.__glide.startField(1));
+  await page2.waitForTimeout(800);
+  await page2.evaluate(() => window.__glide.slide('S'));
+  await page2.waitForFunction(() => window.__glide.info().moves === 1, null, { timeout: 5000 });
+  await page2.waitForTimeout(700);
+  await page2.evaluate(() => window.__glide.slide('E'));
+  await page2.waitForFunction(() => window.__glide.state.phase === 'gameover', null, { timeout: 15000 });
+  check('spike slide fails the run with the spike bundle', await page2.evaluate(() =>
+    window.__glide.feel().fxCounts.spike >= 1 &&
+    document.getElementById('gameover-detail').textContent.includes('spikes')));
   await context2.close();
 
   // --- ?field=3 playtest path ----------------------------------------------------

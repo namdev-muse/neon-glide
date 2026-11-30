@@ -1,10 +1,11 @@
-// Neon Glide v0.2.0 — smoke tests for the pure sim (physics.js).
+// Neon Glide v0.3.0 — smoke tests for the pure sim (physics.js).
 // Run: node tests/smoke.js
 import {
   VERSION, FIELDS, fieldById, createRun, startRun, slide, solve, solveFrom,
   simulateSlide, rankFor, coresCollected, movesLeft, maskCount, isFloor,
   isWall, isSpike, coreAt, defaultSave, serializeSave, parseSave,
   recordBest, isFieldUnlocked, FEEDBACK, FEEDBACK_TIERS, FEEDBACK_LAYERS,
+  liveScore, CORE_VALUE,
 } from '../physics.js';
 
 let passed = 0;
@@ -15,7 +16,7 @@ function check(name, cond, extra) {
 }
 
 console.log('smoke: Neon Glide ' + VERSION);
-check('version is 0.2.0', VERSION === '0.2.0', VERSION);
+check('version is 0.3.0', VERSION === '0.3.0', VERSION);
 check('12 fields defined', FIELDS.length === 12);
 check('solver pars strictly increasing (difficulty curve)', FIELDS.every((f, i) => i === 0 || f.parMoves > FIELDS[i - 1].parMoves),
   FIELDS.map((f) => f.parMoves).join(','));
@@ -187,7 +188,19 @@ check('field 1 budget is par + 2 (teaching slack)', FIELDS[0].budget === FIELDS[
   check('parseSave survives garbage', parseSave('not json').unlocked === 1);
 }
 {
-  check('feedback bundles cover every event', ['slide', 'core', 'wall', 'exitlocked', 'spike', 'void', 'budget', 'won', 'denied', 'queuefull'].every((k) => FEEDBACK[k]));
+  // M3: live HUD score — cores banked at clear value during play,
+  // final score once the run ends; never stuck at 0 mid-run.
+  const run = startRun(1);
+  check('liveScore starts at 0', liveScore(run) === 0);
+  slide(run, 'E'); // collects the teaching core
+  check('liveScore banks the core during play', liveScore(run) === CORE_VALUE, `live=${liveScore(run)}`);
+  check('liveScore tolerates null', liveScore(null) === 0);
+  const win = startRun(1);
+  for (const d of solve(win.field).path) slide(win, d);
+  check('liveScore is the final score after a win', liveScore(win) === win.score && win.score > CORE_VALUE);
+}
+{
+  check('feedback bundles cover every event', ['slide', 'stop', 'core', 'wall', 'exitlocked', 'spike', 'void', 'budget', 'won', 'denied', 'queuefull'].every((k) => FEEDBACK[k]));
   check('feedback tiers are ordered small<medium<large', FEEDBACK_TIERS.small.trauma[1] < FEEDBACK_TIERS.medium.trauma[0] && FEEDBACK_TIERS.medium.trauma[1] < FEEDBACK_TIERS.large.trauma[0]);
   check('feedback layers named', FEEDBACK_LAYERS.length >= 5);
 }
