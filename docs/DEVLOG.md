@@ -1,5 +1,21 @@
 # Neon Glide — Devlog
 
+## v0.3.0 — M3 feel & juice
+
+Feedback bundles are now timed to the motion instead of the input:
+the slide whoosh fires at the origin, ice-spray trail particles kick
+up behind the prism, core bursts (+250 pops) fire as the prism passes
+each core cell, and a stop thud + landing ring marks every clean
+landing; spike/void/budget/clear bundles fire on arrival. The HUD
+score is live during play (cores banked at clear value; bonuses land
+on the win), the cores readout pulses on pickup, and the MOVES meter
+warns gold under 30% before the red low pulse. Generative music
+lifts harder with cores (denser arp, octave bass, wider pad).
+Readability: spikes pulse, the open gate throws a light beam, every
+accepted input flashes the D-pad (queued inputs are never silent).
+Decision bot still clears all 12 fields at par; random/spam/no-input
+bots still lose everywhere.
+
 ## v0.2.0 — M2 field craft
 
 12 hand-crafted fields with a solver-verified difficulty curve
