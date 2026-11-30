@@ -1,4 +1,4 @@
-// Neon Glide v0.4.0 — Three.js presentation layer.
+// Neon Glide v0.5.0 — Three.js presentation layer.
 // Pure sim lives in physics.js (no DOM, no Three.js). This file owns
 // rendering, input, audio, game feel and the screen stack.
 import * as THREE from 'three';
@@ -426,6 +426,14 @@ function buildFieldScene(field) {
         we.position.copy(wall.position);
         fieldGroup.add(we);
       } else if (field.spikes.has(cellKey(x, y))) {
+        // M5: a red pad under every spike so the hazard cell reads at
+        // a glance from across the field, not just the small cone.
+        const pad = new THREE.Mesh(
+          new THREE.CylinderGeometry(0.36, 0.4, 0.07, 20),
+          new THREE.MeshStandardMaterial({ color: 0x2a0a10, emissive: 0xff2050, emissiveIntensity: 0.4 }),
+        );
+        pad.position.set(w.x, 0.035, w.z);
+        fieldGroup.add(pad);
         const spike = new THREE.Mesh(spikeGeo, spikeMat.clone());
         spike.position.set(w.x, 0.47, w.z);
         fieldGroup.add(spike);
@@ -515,12 +523,26 @@ function frameCamera(field) {
   if (!camera || !field) return;
   const span = Math.max(field.cols, field.rows);
   let dist = span * 1.05 + 3.5;
-  // Portrait: the horizontal FOV shrinks with aspect, so pull the
-  // camera back until the whole field fits the width.
+  // Portrait: the horizontal FOV shrinks with aspect, so the camera
+  // must sit far enough back for the field width to fit it. M5:
+  // compute that distance from the actual horizontal FOV instead of
+  // a fixed pullback multiplier — the old 2.4x cap overshot and left
+  // the field small with huge empty bands above and below.
   const aspect = window.innerWidth / Math.max(1, window.innerHeight);
-  if (aspect < 1.2) dist *= Math.min(2.4, 1.25 / Math.max(0.4, aspect));
-  cameraTarget.set(0, 0, 0);
-  cameraPos.set(0, dist * 0.95, dist * 0.72);
+  let targetZ = 0;
+  if (aspect < 1.2) {
+    const tanHalfH = Math.tan(THREE.MathUtils.degToRad(camera.fov / 2)) * Math.max(0.3, aspect);
+    // View-axis distance needed for the field half-span (+ margin for
+    // walls/gate height) to fit the horizontal FOV; cameraPos sits at
+    // dist * |(0, 0.95, 0.72)| = dist * 1.192 from the target.
+    const need = ((span / 2) + 1.1) / Math.max(0.05, tanHalfH) / 1.192;
+    dist = Math.max(dist, need);
+    // Lift the field above screen centre so the D-pad zone at the
+    // bottom stays clear of the near wall.
+    if (aspect < 1) targetZ = span * 0.1;
+  }
+  cameraTarget.set(0, 0, targetZ);
+  cameraPos.set(0, dist * 0.95, dist * 0.72 + targetZ);
 }
 function syncPrism(snap = false) {
   const run = activeRun();
@@ -594,6 +616,8 @@ function fmtTime(sec) {
   const s = Math.floor(sec % 60);
   return m + ':' + String(s).padStart(2, '0');
 }
+// "1 depth", never "1 depths" (M4 playtest note, fixed in M5).
+function depthWord(n) { return n === 1 ? 'depth' : 'depths'; }
 let lastHudCores = -1;
 function updateHud() {
   const run = state.run;
@@ -692,6 +716,10 @@ function startDemo() {
   syncPrism(true);
 }
 function quitToMenu() {
+  // M5: a toast (e.g. the wall-denied cue) must not linger onto the
+  // menu — it describes a run that no longer exists.
+  hideToast();
+  if (toastTimer) { clearTimeout(toastTimer); toastTimer = null; }
   state.phase = 'menu';
   state.mode = 'campaign';
   state.autopilot = false;
@@ -713,6 +741,7 @@ function resumeGame() {
   showScreen(null);
 }
 function onRunEnd() {
+  hideToast(); // the end screen speaks for itself (M5)
   const run = state.run;
   const field = run.field;
   const endless = state.mode === 'endless';
@@ -740,7 +769,7 @@ function onRunEnd() {
       : `${field.name} cleared in ${run.moves} slides · ${fmtTime(run.time)} · par ${field.parMoves} slides`;
     if (endless) {
       $('complete-best').textContent = save.endless.bestScore > 0
-        ? `Endless best: ${save.endless.bestDepth} depths · ${save.endless.bestScore} pts` : '';
+        ? `Endless best: ${save.endless.bestDepth} ${depthWord(save.endless.bestDepth)} · ${save.endless.bestScore} pts` : '';
     } else {
       const best = save.best[field.id];
       $('complete-best').textContent = best ? `Best ${best.score}` : '';
@@ -749,6 +778,11 @@ function onRunEnd() {
     const rankEl = $('complete-rank');
     rankEl.textContent = rank ? 'RANK ' + rank : '';
     rankEl.className = 'complete-best complete-rank-badge' + (rank ? ' rank-' + rank : '');
+    // M5: name what S takes when the clear didn't earn it — post-clear
+    // information only, never a hint during play (M4 rank-opacity note).
+    $('complete-rank-hint').textContent = rank && rank !== 'S'
+      ? `Rank S: clear in ${field.parMoves} slides or fewer within ${fmtTime(field.parTime)}.`
+      : '';
     $('btn-next').classList.toggle('hidden', !endless && field.id >= FIELDS.length);
     $('btn-next').textContent = endless ? 'Next Depth' : 'Next Field';
     pushScreen('complete', !endless && field.id >= FIELDS.length ? 'btn-replay' : 'btn-next');
@@ -764,8 +798,8 @@ function onRunEnd() {
       recordEndlessBest(save, state.endless.cleared, state.endless.totalScore);
       persistSave();
       $('gameover-title').textContent = 'Endless Run Over';
-      $('gameover-detail').textContent = `${why} Depth ${state.endless.depth} reached · ${state.endless.cleared} depths cleared · Total score ${state.endless.totalScore}.`;
-      $('gameover-best').textContent = `Endless best: ${save.endless.bestDepth} depths · ${save.endless.bestScore} pts`;
+      $('gameover-detail').textContent = `${why} Depth ${state.endless.depth} reached · ${state.endless.cleared} ${depthWord(state.endless.cleared)} cleared · Total score ${state.endless.totalScore}.`;
+      $('gameover-best').textContent = `Endless best: ${save.endless.bestDepth} ${depthWord(save.endless.bestDepth)} · ${save.endless.bestScore} pts`;
     } else {
       $('gameover-title').textContent = 'Field Failed';
       $('gameover-detail').textContent = `${why} Cores ${coresCollected(run)}/${field.cores.length} · ${run.moves} slides used.`;
@@ -1040,7 +1074,7 @@ function updateMenuLines() {
   $('menu-best').textContent = bestTotal > 0
     ? `Best total ${bestTotal} · Ranks S×${ranks.S} A×${ranks.A} B×${ranks.B}` : '';
   $('menu-endless-best').textContent = save.endless.bestScore > 0
-    ? `Endless best: ${save.endless.bestDepth} depths · ${save.endless.bestScore} pts` : '';
+    ? `Endless best: ${save.endless.bestDepth} ${depthWord(save.endless.bestDepth)} · ${save.endless.bestScore} pts` : '';
   $('menu-hint').textContent = '';
 }
 
@@ -1121,6 +1155,22 @@ function info() {
   const field = currentField();
   let prismScreen = { x: 0, y: 0 };
   if (prism && camera) prismScreen = worldToScreen(prism.position.x, prism.position.y, prism.position.z);
+  // Screen-space field span (M5): fraction of the viewport width the
+  // field's corners cover, so the render check can assert the portrait
+  // camera actually fills the width instead of trusting the math.
+  let fieldSpanFrac = 0;
+  if (camera && field) {
+    const corners = [[0, 0], [field.cols - 1, 0], [0, field.rows - 1], [field.cols - 1, field.rows - 1]];
+    let minX = Infinity;
+    let maxX = -Infinity;
+    for (const [cx, cy] of corners) {
+      const w = cellToWorld(field, cx, cy);
+      const s = worldToScreen(w.x, 0, w.z);
+      if (s.x < minX) minX = s.x;
+      if (s.x > maxX) maxX = s.x;
+    }
+    fieldSpanFrac = (maxX - minX) / Math.max(1, window.innerWidth);
+  }
   return {
     phase: state.phase,
     mode: state.mode,
@@ -1138,6 +1188,7 @@ function info() {
     lastDenied: state.lastDenied,
     demoStep: state.demoStep,
     prismScreen,
+    fieldSpanFrac,
   };
 }
 

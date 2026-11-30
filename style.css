@@ -1,4 +1,4 @@
-/* Neon Glide v0.4.0 — neon UI: anchors + containers, reference 1920x1080 expand. */
+/* Neon Glide v0.5.0 — neon UI: anchors + containers, reference 1920x1080 expand. */
 :root {
   --cyan: #22e6ff;
   --magenta: #ff2e9e;
@@ -96,6 +96,10 @@ h2 {
 #complete p, #gameover p { margin: 5px 0; }
 #complete .btn, #gameover .btn { margin-top: 8px; }
 .complete-rank-badge { font-weight: 800; letter-spacing: 0.08em; }
+/* M5: the rank-S condition line under the badge (shown only when the
+   clear didn't earn S) — small and muted so the badge stays the star. */
+.rank-hint { font-size: 0.85rem; margin-top: 0 !important; }
+.rank-hint:empty { display: none; }
 .complete-rank-badge.rank-S { color: var(--gold); text-shadow: 0 0 10px rgba(255, 210, 61, 0.7); }
 .complete-rank-badge.rank-A { color: var(--cyan); }
 .complete-rank-badge.rank-B { color: var(--violet); }
@@ -307,6 +311,13 @@ h3 { color: var(--gold); margin: 14px 0 6px; letter-spacing: 0.08em; }
 .slider-row select { font: inherit; color: var(--text); background: var(--ink); border: 1px solid var(--panel-border); border-radius: 6px; padding: 4px 8px; }
 .toggle-row input[type="checkbox"] { width: 20px; height: 20px; accent-color: var(--cyan); }
 
+/* M5 HUD readability: on ultrawide the 16px reference HUD shrinks to
+   a whisper at 2560px across — scale the HUD up with the viewport. */
+@media (min-width: 2000px) {
+  #hud { font-size: 1.25rem; }
+  .hud-moves-track { width: 160px; height: 10px; }
+  .icon-btn { font-size: 1.05rem; padding: 10px 16px; }
+}
 @media (max-width: 700px) {
   .panel { padding: 20px; }
   .panel-menu { flex-direction: column; }

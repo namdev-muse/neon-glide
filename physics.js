@@ -1,4 +1,4 @@
-// Neon Glide v0.4.0 — pure simulation core (no DOM, no Three.js).
+// Neon Glide v0.5.0 — pure simulation core (no DOM, no Three.js).
 //
 // A 3D neon ice-slide puzzle: a glowing light-prism sits on a floating
 // ice field (grid). The ONE mechanic: momentum sliding. Tap a
@@ -21,7 +21,7 @@
 // Deterministic: fields are hand-built from fixed grids; the slide
 // and the solver give identical results for identical inputs.
 
-export const VERSION = '0.4.0';
+export const VERSION = '0.5.0';
 
 export const DIRS = {
   E: { x: 1, y: 0 },
@@ -614,7 +614,10 @@ export function generateEndlessField(seed, depth) {
       if (phase === 0 && (sol.moves < minPar || sol.moves > maxPar)) continue;
       field.parMoves = sol.moves;
       field.budget = sol.moves + Math.max(2, Math.round(sol.moves * endlessSlackFrac(depth)));
-      field.parTime = sol.moves * 8;
+      // M5: par time at the campaign rate (~12s/move, e.g. field 1 is
+      // 60s for par 5) so a par-exact endless clear can actually earn
+      // rank S — at the old 8s/move a perfect clear still ranked A.
+      field.parTime = sol.moves * 12;
       field.seed = seed;
       field.depth = depth;
       field.endless = true;
@@ -661,8 +664,12 @@ export function allCores(run) {
   return coresCollected(run) === run.field.cores.length;
 }
 
-export const CORE_VALUE = 250; // points per core on a clear (live HUD score)
-export const CORE_VALUE_LOSS = 100; // points per core banked on a loss
+export const CORE_VALUE = 250; // points per core (live HUD score)
+// M5: a core banks at full value win or lose — the loss penalty is
+// the missing clear/efficiency/time bonuses, not a clawback. At the
+// old 100/core the endless HUD showed 250/core during play and the
+// banked total visibly dropped on a loss, which read as lost points.
+export const CORE_VALUE_LOSS = 250; // points per core banked on a loss
 
 export function finishScore(run) {
   const cores = coresCollected(run);
