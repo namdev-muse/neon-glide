@@ -1,5 +1,18 @@
 # Neon Glide — Devlog
 
+## v1.0.0 — M6 release
+
+Release-only: the exact M5 build that earned its live FUN playtest
+GO, version-bumped to 1.0.0 with no gameplay, feel or UI code
+changes. README status + screenshots refreshed, full self-test
+(smoke + bot + headless render check + size sweep) re-run on the
+bumped tree, live site verified serving 1.0.0, final live FUN
+playthrough on the pushed build, release tag v1.0.0 on main.
+Known issues carried over honestly from M5 (see below): headless
+fps reads ~28–30 (real-device fps unverified, play stayed smooth),
+portrait keeps vertical empty space around a square field, and a
+wall-denied slide spends a move by design (anti-spam).
+
 ## v0.5.0 — M5 polish & robustness
 
 Portrait framing fixed: the camera distance in portrait is now
