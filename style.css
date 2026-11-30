@@ -1,4 +1,4 @@
-/* Neon Tumble v0.4.0 — neon UI: anchors + containers, reference 1920x1080 expand. */
+/* Neon Glide v0.2.0 — neon UI: anchors + containers, reference 1920x1080 expand. */
 :root {
   --cyan: #22e6ff;
   --magenta: #ff2e9e;
@@ -155,15 +155,15 @@ h3 { color: var(--gold); margin: 14px 0 6px; letter-spacing: 0.08em; }
 .track-select {
   display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 8px;
 }
-/* 12 level cards (M2) overflow the menu panel: the menu strip scrolls
+/* 12 field cards (M2) overflow the menu panel: the menu strip scrolls
    inside its own box so the panel always fits the screen. Compact
    cards in the strip keep two full rows + the hint line on a 720p
    screen (eye-check catch: hint was half-cut at the panel edge). */
-#level-select { max-height: 168px; overflow-y: auto; padding-right: 4px; scroll-snap-type: y proximity; }
-#level-select .track-card { scroll-snap-align: start; }
-#level-select .track-card { padding: 6px 8px; }
-#level-select .tc-name { font-size: 0.95rem; }
-#level-select .tc-meta, #level-select .tc-best { font-size: 0.8rem; }
+#field-select { max-height: 264px; overflow-y: auto; padding-right: 4px; scroll-snap-type: y proximity; }
+#field-select .track-card { scroll-snap-align: start; }
+#field-select .track-card { padding: 6px 8px; }
+#field-select .tc-name { font-size: 0.95rem; }
+#field-select .tc-meta, #field-select .tc-best, #field-select .tc-sub { font-size: 0.8rem; }
 .panel-menu { padding: 22px 28px; }
 .track-card {
   text-align: left; font: inherit; color: var(--text);
@@ -183,7 +183,7 @@ h3 { color: var(--gold); margin: 14px 0 6px; letter-spacing: 0.08em; }
 .track-card:disabled { opacity: 0.45; cursor: default; }
 .track-card.selected { border-color: var(--gold); box-shadow: 0 0 14px rgba(255, 210, 61, 0.4); }
 .track-card .tc-name { display: block; font-weight: 700; }
-.track-card .tc-meta { display: block; font-size: 0.85rem; color: var(--muted); margin-top: 2px; }
+.track-card .tc-meta, .track-card .tc-sub { display: block; font-size: 0.85rem; color: var(--muted); margin-top: 2px; }
 .track-card .tc-best { display: block; font-size: 0.85rem; color: var(--gold); margin-top: 2px; }
 .tc-rank {
   display: inline-block; font-weight: 800; font-size: 0.85rem;

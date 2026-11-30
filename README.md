@@ -10,10 +10,10 @@ moves run out. Planning the slide is the skill.
 
 ## Status
 
-v0.1.0 — local M1 core. The GitHub repo and live site are pending the
-first milestone run of the sprint (repo creation + browser upload);
-until then, run it locally with `npm run serve` and open
-http://localhost:8944/.
+v0.2.0 — M2 field craft: 12 hand-crafted fields live on GitHub Pages
+at https://namdev-muse.github.io/neon-glide/ (repo
+https://github.com/namdev-muse/neon-glide). Run it locally with
+`npm run serve` and open http://localhost:8944/.
 
 ## How to play
 
@@ -36,6 +36,15 @@ http://localhost:8944/.
 | 1 | First Glide | 3 | 5 | 7 | 1:00 |
 | 2 | Crossdrift | 4 | 7 | 9 | 1:30 |
 | 3 | Void Ledge | 7 | 9 | 11 | 2:00 |
+| 4 | Switchback | 5 | 10 | 13 | 2:30 |
+| 5 | Spiral Drift | 10 | 11 | 14 | 2:45 |
+| 6 | Shardfall | 6 | 12 | 15 | 3:00 |
+| 7 | Twin Currents | 7 | 13 | 16 | 3:15 |
+| 8 | Glacier Maze | 8 | 14 | 17 | 3:30 |
+| 9 | Void Channels | 12 | 15 | 19 | 3:45 |
+| 10 | Crystal Run | 8 | 16 | 20 | 4:00 |
+| 11 | Aurora Field | 8 | 17 | 21 | 4:15 |
+| 12 | Zero Drift | 15 | 18 | 22 | 4:30 |
 
 Pars are solver-verified minima (BFS over position + cores collected);
 the bot harness replays each solution through the public slide hook and
@@ -56,7 +65,9 @@ gates that no-input, spam-one-direction and random-slide bots all lose.
 
 Game #19 in the rolling sprint chain (the first 3D game of the next
 loop), built milestone-driven: quality over quantity, no feature-count
-target. M1 is the core: momentum sliding, 3 hand-crafted fields, live
-3D menu, full test harness. No auto-slide, no hint that names the next
-direction, no prediction oracle — the slide animation is feedback of
-the player's own action only.
+target. M1 is the core: momentum sliding, live 3D menu, full test
+harness. M2 is field craft: 12 hand-crafted fields in a solver-verified
+difficulty curve (pars 5–18), mixing switchback snakes, spirals and
+vertical currents with detour cores, spikes and void edges. No
+auto-slide, no hint that names the next direction, no prediction
+oracle — the slide animation is feedback of the player's own action only.
