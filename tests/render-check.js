@@ -1,4 +1,4 @@
-// Neon Glide v0.3.0 — headless browser render check.
+// Neon Glide v0.4.0 — headless browser render check.
 // Serves the game dir over local HTTP, loads it in a headless browser,
 // and asserts the M1 core + M2 field craft, by hook and by eye:
 //   - the menu renders over a LIVE 3D demo (the solver glides the prism
@@ -133,7 +133,7 @@ try {
     const b = document.getElementById('btn-play');
     return b && !b.classList.contains('hidden') && b.textContent.includes('Play');
   }));
-  check('no version text on the player-facing menu', !/v0\.3\.0|0\.3\.0/.test(menuText), menuText.slice(0, 200));
+  check('no version text on the player-facing menu', !/v0\.4\.0|0\.4\.0/.test(menuText), menuText.slice(0, 200));
   check('no engine text on the player-facing menu', !/three\.js|canvas 2d|webgl/i.test(menuText));
   check('menu lists 12 fields', await page.evaluate(() => window.__glide.fields.length === 12));
   const demo1 = await page.evaluate(() => window.__glide.info());
@@ -343,6 +343,69 @@ try {
   console.log('render-check: field 12 shot captured');
   await context12.close();
 
+  // --- M4: Endless Glide flow ------------------------------------------------------
+  const contextE = await browser.newContext({ viewport: { width: 1280, height: 720 }, timezoneId: 'Asia/Bangkok' });
+  const pageE = await newPage(contextE, 'endless');
+  await pageE.goto(`http://127.0.0.1:${port}/?endless=1&seed=42`, { waitUntil: 'domcontentloaded', timeout: 30000 });
+  await pageE.waitForFunction(() => window.__glide && window.__glide.state.phase === 'playing', null, { timeout: 30000 });
+  check('?endless=1 starts Endless Glide at depth 1', await pageE.evaluate(() => {
+    const e = window.__glide.endlessInfo();
+    return e.mode === 'endless' && e.depth === 1 && e.seed === 42;
+  }), await pageE.evaluate(() => JSON.stringify(window.__glide.endlessInfo())));
+  check('endless HUD names the depth', await pageE.evaluate(() =>
+    document.getElementById('hud-field').textContent.includes('Endless Glide') &&
+    document.getElementById('hud-field').textContent.includes('Depth 1')),
+    await pageE.evaluate(() => document.getElementById('hud-field').textContent));
+  await pageE.evaluate(() => window.__glide.autopilot(true));
+  await pageE.waitForFunction(() => window.__glide.state.phase === 'complete', null, { timeout: 120000 });
+  check('autopilot clears endless depth 1', await pageE.evaluate(() => window.__glide.state.run.phase === 'won'));
+  check('endless complete screen titles the depth and offers Next Depth', await pageE.evaluate(() =>
+    document.getElementById('complete-title').textContent === 'Depth 1 Cleared' &&
+    document.getElementById('btn-next').textContent === 'Next Depth' &&
+    !document.getElementById('btn-next').classList.contains('hidden')),
+    await pageE.evaluate(() => document.getElementById('complete-title').textContent));
+  check('endless depth 1 banked into the run total', await pageE.evaluate(() => {
+    const e = window.__glide.endlessInfo();
+    return e.cleared === 1 && e.totalScore > 0;
+  }), await pageE.evaluate(() => JSON.stringify(window.__glide.endlessInfo())));
+  check('endless complete screen shows the depth rank', await pageE.evaluate(() =>
+    /RANK [SAB]/.test(document.getElementById('complete-rank').textContent)),
+    await pageE.evaluate(() => document.getElementById('complete-rank').textContent));
+  await pageE.evaluate(() => window.__glide.autopilot(false));
+  await pageE.click('#btn-next');
+  await pageE.waitForFunction(() => window.__glide.state.phase === 'playing' && window.__glide.endlessInfo().depth === 2, null, { timeout: 10000 });
+  check('Next Depth loads depth 2', await pageE.evaluate(() =>
+    document.getElementById('hud-field').textContent.includes('Depth 2')),
+    await pageE.evaluate(() => document.getElementById('hud-field').textContent));
+  await pageE.screenshot({ timeout: 120000, path: path.join(SHOTS_DIR, 'endless-depth2-1280x720.png') });
+  console.log('render-check: endless depth 2 shot captured');
+  // Fail depth 2 by spamming north: every slide spends a move, so the
+  // budget (or a spike on the line) ends the run — never a win.
+  await pageE.waitForTimeout(800); // ready beat
+  for (let i = 0; i < 40; i++) {
+    const ph = await pageE.evaluate(() => window.__glide.state.phase);
+    if (ph !== 'playing') break;
+    await pageE.evaluate(() => window.__glide.slide('N'));
+    await pageE.waitForTimeout(450);
+  }
+  await pageE.waitForFunction(() => window.__glide.state.phase === 'gameover', null, { timeout: 60000 });
+  check('failing a depth ends the endless run', await pageE.evaluate(() =>
+    document.getElementById('gameover-title').textContent === 'Endless Run Over'),
+    await pageE.evaluate(() => document.getElementById('gameover-title').textContent));
+  check('endless bests are banked on the run end', await pageE.evaluate(() => {
+    const s = window.__glide.save.endless;
+    return s.bestDepth >= 1 && s.bestScore > 0;
+  }), await pageE.evaluate(() => JSON.stringify(window.__glide.save.endless)));
+  check('gameover screen names the endless best', await pageE.evaluate(() =>
+    document.getElementById('gameover-best').textContent.includes('Endless best')),
+    await pageE.evaluate(() => document.getElementById('gameover-best').textContent));
+  await pageE.evaluate(() => window.__glide.quitToMenu());
+  await pageE.waitForFunction(() => window.__glide.state.phase === 'menu', null, { timeout: 5000 });
+  check('menu carries the endless best line', await pageE.evaluate(() =>
+    document.getElementById('menu-endless-best').textContent.includes('Endless best')),
+    await pageE.evaluate(() => document.getElementById('menu-endless-best').textContent));
+  await contextE.close();
+
   // --- toggles + FPS guard -------------------------------------------------------
   const contextG = await browser.newContext({ viewport: { width: 1280, height: 720 }, timezoneId: 'Asia/Bangkok' });
   const pageG = await newPage(contextG, 'fps-guard');
@@ -425,4 +488,4 @@ try {
 }
 
 if (failures.length > 0) { console.error(`render-check: ${failures.length} failure(s)`); process.exit(1); }
-console.log(`render-check: PASS — shots in ${SHOTS_DIR} — INSPECT BY EYE (menu, fields, gameplay, field 3, field 12, portrait)`);
+console.log(`render-check: PASS — shots in ${SHOTS_DIR} — INSPECT BY EYE (menu, fields, gameplay, field 3, field 12, endless depth 2, portrait)`);

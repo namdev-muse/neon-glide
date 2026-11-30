@@ -1,4 +1,4 @@
-// Neon Glide v0.3.0 — bot harness (anti-slop gates).
+// Neon Glide v0.4.0 — bot harness (anti-slop gates).
 // Run: node tests/bot.js
 //
 // Gates:
@@ -12,7 +12,7 @@
 //  - Random-slide bot (uniform random direction each move, 50 seeds
 //    per field) wins 0/50 on every field: planning the slide is the
 //    skill, flailing is not.
-import { FIELDS, startRun, slide, solve, mulberry32, DIR_LIST } from '../physics.js';
+import { FIELDS, startRun, createRun, slide, solve, mulberry32, DIR_LIST, generateEndlessField } from '../physics.js';
 
 let failed = 0;
 function check(name, cond, extra) {
@@ -52,6 +52,46 @@ for (const field of FIELDS) {
     if (run.phase === 'won') wins++;
   }
   check(`field ${field.id}: random-slide bot wins 0/${SEEDS}`, wins === 0, `wins=${wins}`);
+}
+
+// --- M4: Endless Glide gates -------------------------------------------------
+// Decision bot rides far: full endless runs (depths 1..10) cleared by
+// replaying the BFS solution through slide() on two seeds.
+// Random-slide + spam bots fail near the start (depths 1..3).
+for (const seed of [7, 42]) {
+  let rode = 0;
+  for (let depth = 1; depth <= 10; depth++) {
+    const field = generateEndlessField(seed, depth);
+    if (!field) break;
+    const sol = solve(field);
+    if (!sol) break;
+    const run = createRun(field);
+    for (const d of sol.path) slide(run, d);
+    if (run.phase !== 'won' || run.moves > field.budget) break;
+    rode = depth;
+  }
+  check(`endless seed ${seed}: decision bot rides to depth 10`, rode === 10, `rode=${rode}`);
+}
+for (const seed of [7, 42]) {
+  for (let depth = 1; depth <= 3; depth++) {
+    const field = generateEndlessField(seed, depth);
+    for (const dir of DIR_LIST) {
+      const spam = createRun(field);
+      while (spam.phase === 'playing') slide(spam, dir);
+      check(`endless seed ${seed} depth ${depth}: spam-${dir} bot loses`, spam.phase === 'lost', `phase=${spam.phase}`);
+    }
+    let wins = 0;
+    const SEEDS = 30;
+    for (let s = 0; s < SEEDS; s++) {
+      const rng = mulberry32(5000 + seed * 131 + depth * 17 + s);
+      const run = createRun(field);
+      while (run.phase === 'playing') {
+        slide(run, DIR_LIST[Math.floor(rng() * DIR_LIST.length)]);
+      }
+      if (run.phase === 'won') wins++;
+    }
+    check(`endless seed ${seed} depth ${depth}: random-slide bot wins 0/${SEEDS}`, wins === 0, `wins=${wins}`);
+  }
 }
 
 if (failed > 0) { console.error(`bot: ${failed} failure(s)`); process.exit(1); }

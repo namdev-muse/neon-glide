@@ -1,11 +1,11 @@
-// Neon Glide v0.3.0 — smoke tests for the pure sim (physics.js).
+// Neon Glide v0.4.0 — smoke tests for the pure sim (physics.js).
 // Run: node tests/smoke.js
 import {
   VERSION, FIELDS, fieldById, createRun, startRun, slide, solve, solveFrom,
   simulateSlide, rankFor, coresCollected, movesLeft, maskCount, isFloor,
   isWall, isSpike, coreAt, defaultSave, serializeSave, parseSave,
-  recordBest, isFieldUnlocked, FEEDBACK, FEEDBACK_TIERS, FEEDBACK_LAYERS,
-  liveScore, CORE_VALUE,
+  recordBest, recordEndlessBest, isFieldUnlocked, FEEDBACK, FEEDBACK_TIERS, FEEDBACK_LAYERS,
+  liveScore, CORE_VALUE, generateEndlessField, endlessCoreCount, endlessSlackFrac,
 } from '../physics.js';
 
 let passed = 0;
@@ -16,7 +16,7 @@ function check(name, cond, extra) {
 }
 
 console.log('smoke: Neon Glide ' + VERSION);
-check('version is 0.3.0', VERSION === '0.3.0', VERSION);
+check('version is 0.4.0', VERSION === '0.4.0', VERSION);
 check('12 fields defined', FIELDS.length === 12);
 check('solver pars strictly increasing (difficulty curve)', FIELDS.every((f, i) => i === 0 || f.parMoves > FIELDS[i - 1].parMoves),
   FIELDS.map((f) => f.parMoves).join(','));
@@ -203,6 +203,48 @@ check('field 1 budget is par + 2 (teaching slack)', FIELDS[0].budget === FIELDS[
   check('feedback bundles cover every event', ['slide', 'stop', 'core', 'wall', 'exitlocked', 'spike', 'void', 'budget', 'won', 'denied', 'queuefull'].every((k) => FEEDBACK[k]));
   check('feedback tiers are ordered small<medium<large', FEEDBACK_TIERS.small.trauma[1] < FEEDBACK_TIERS.medium.trauma[0] && FEEDBACK_TIERS.medium.trauma[1] < FEEDBACK_TIERS.large.trauma[0]);
   check('feedback layers named', FEEDBACK_LAYERS.length >= 5);
+}
+
+{
+  // M4: Endless Glide generator — deterministic, solvable, scaling.
+  const a = generateEndlessField(42, 1);
+  const b = generateEndlessField(42, 1);
+  check('endless: generator returns a field', a !== null && b !== null);
+  check('endless: same (seed, depth) builds the identical depth',
+    JSON.stringify(a.grid) === JSON.stringify(b.grid) && a.parMoves === b.parMoves);
+  check('endless: different depths build different fields',
+    JSON.stringify(generateEndlessField(42, 2).grid) !== JSON.stringify(a.grid));
+  check('endless: depth 1 is solver-verified with budget above par',
+    solve(a).moves === a.parMoves && a.budget > a.parMoves, `par=${a.parMoves} budget=${a.budget}`);
+  check('endless: depth 1 core count matches the scale', a.cores.length === endlessCoreCount(1));
+  check('endless: core count scales up with depth', endlessCoreCount(8) > endlessCoreCount(1) && endlessCoreCount(99) === 10);
+  check('endless: slack shrinks with depth', endlessSlackFrac(10) < endlessSlackFrac(1) && endlessSlackFrac(99) === 0.15);
+  for (const depth of [1, 3, 5, 8, 12]) {
+    const f = generateEndlessField(7, depth);
+    const sol = f && solve(f);
+    check(`endless depth ${depth}: solvable at its par`, !!sol && sol.moves === f.parMoves && sol.moves <= f.budget,
+      f ? `par=${f.parMoves} budget=${f.budget}` : 'null field');
+    check(`endless depth ${depth}: no overlapping start/exit/core cells`,
+      !!f && f.cores.every((c) => !(c.x === f.start.x && c.y === f.start.y) && !(c.x === f.exit.x && c.y === f.exit.y) && isFloor(f, c.x, c.y) && !isWall(f, c.x, c.y) && !isSpike(f, c.x, c.y)));
+    if (f) {
+      const run = createRun(f);
+      for (const d of sol.path) slide(run, d);
+      check(`endless depth ${depth}: replaying the solver path wins`, run.phase === 'won', `phase=${run.phase}`);
+      check(`endless depth ${depth}: optimal play ranks S`, rankFor(run) === 'S', `rank=${rankFor(run)}`);
+    }
+  }
+  check('endless: deep field is bigger than depth 1',
+    generateEndlessField(7, 12).cols > generateEndlessField(7, 1).cols);
+  // Endless bests: max-only banking + save round-trip.
+  const save = defaultSave();
+  check('endless: default save starts at zero bests', save.endless.bestDepth === 0 && save.endless.bestScore === 0);
+  recordEndlessBest(save, 3, 5000);
+  check('endless: recordEndlessBest banks depth + score', save.endless.bestDepth === 3 && save.endless.bestScore === 5000);
+  recordEndlessBest(save, 1, 900);
+  check('endless: a short run never erases a long one', save.endless.bestDepth === 3 && save.endless.bestScore === 5000);
+  const rt = parseSave(serializeSave(save));
+  check('endless: bests round-trip through JSON', rt.endless.bestDepth === 3 && rt.endless.bestScore === 5000);
+  check('endless: parseSave tolerates a missing endless block', parseSave('{"unlocked":2}').endless.bestDepth === 0);
 }
 
 console.log(`smoke: ${passed}/${passed + failed} passed`);
