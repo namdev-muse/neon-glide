@@ -1,5 +1,17 @@
 # Neon Glide — Devlog
 
+## v0.2.0 — M2 field craft
+
+12 hand-crafted fields with a solver-verified difficulty curve
+(pars 5, 7, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18). New fields mix
+switchback snakes, spirals and vertical currents across 12×12 to
+17×17 grids, with staggered core placement, detour cores off the
+main route (Glacier Maze, Crystal Run, Aurora Field, Zero Drift),
+spikes on the wrong lines and open void edges (Void Channels,
+Zero Drift). Decision bot clears all 12 at par; no-input, spam and
+random-slide bots lose on all 12. Menu field strip scrolls for
+12 cards.
+
 ## v0.1.0 — M1 core (local)
 
 Game #19 in the sprint chain, the first 3D game of the next loop.
