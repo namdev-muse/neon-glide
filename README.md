@@ -10,7 +10,10 @@ moves run out. Planning the slide is the skill.
 
 ## Status
 
-v0.2.0 — M2 field craft: 12 hand-crafted fields live on GitHub Pages
+v0.3.0 — M3 feel & juice: full feedback tiers timed to the slide
+(whoosh, ice-spray trail, core bursts as you pass, stop thud + ring),
+live HUD score, music that lifts with cores, pulsing spikes and an
+open-gate light beam. 12 hand-crafted fields live on GitHub Pages
 at https://namdev-muse.github.io/neon-glide/ (repo
 https://github.com/namdev-muse/neon-glide). Run it locally with
 `npm run serve` and open http://localhost:8944/.
@@ -68,6 +71,9 @@ loop), built milestone-driven: quality over quantity, no feature-count
 target. M1 is the core: momentum sliding, live 3D menu, full test
 harness. M2 is field craft: 12 hand-crafted fields in a solver-verified
 difficulty curve (pars 5–18), mixing switchback snakes, spirals and
-vertical currents with detour cores, spikes and void edges. No
-auto-slide, no hint that names the next direction, no prediction
-oracle — the slide animation is feedback of the player's own action only.
+vertical currents with detour cores, spikes and void edges. M3 is
+feel & juice: every event fires its feedback bundle (sound, particles,
+shake, flash, number pop) timed to the motion, the HUD score is live,
+and the generative music lifts as cores are eaten. No auto-slide, no
+hint that names the next direction, no prediction oracle — the slide
+animation is feedback of the player's own action only.

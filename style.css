@@ -1,4 +1,4 @@
-/* Neon Glide v0.2.0 — neon UI: anchors + containers, reference 1920x1080 expand. */
+/* Neon Glide v0.3.0 — neon UI: anchors + containers, reference 1920x1080 expand. */
 :root {
   --cyan: #22e6ff;
   --magenta: #ff2e9e;
@@ -213,6 +213,13 @@ h3 { color: var(--gold); margin: 14px 0 6px; letter-spacing: 0.08em; }
 #hud .hud-mid { justify-content: center; }
 #hud button { pointer-events: auto; }
 .hud-best { color: var(--gold); }
+/* M3: the cores readout pulses on every pickup so the HUD event
+   matches the 3D burst — the count never changes silently. */
+#hud-cores.pulse { animation: cores-pulse 0.45s ease-out; }
+@keyframes cores-pulse {
+  0% { transform: scale(1.35); color: var(--gold); text-shadow: 0 0 14px rgba(255, 210, 61, 0.9); }
+  100% { transform: scale(1); }
+}
 #hud-beacons { color: var(--cyan); }
 #hud-face { display: flex; align-items: center; gap: 6px; }
 .face-swatch {

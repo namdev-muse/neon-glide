@@ -1,11 +1,11 @@
-// Neon Glide v0.2.0 — Three.js presentation layer.
+// Neon Glide v0.3.0 — Three.js presentation layer.
 // Pure sim lives in physics.js (no DOM, no Three.js). This file owns
 // rendering, input, audio, game feel and the screen stack.
 import * as THREE from 'three';
 import {
   VERSION, FIELDS, fieldById, createRun, slide, solveFrom, coresCollected,
   movesLeft, rankFor, recordBest, defaultSave, parseSave, serializeSave,
-  FEEDBACK, clamp, cellKey,
+  FEEDBACK, clamp, cellKey, liveScore, CORE_VALUE,
 } from './physics.js';
 
 const SAVE_KEY = 'neon-glide-save-v1';
@@ -47,7 +47,7 @@ const state = {
   readyTimer: 0,
   selectedField: 1,
 };
-const fxCounts = { slide: 0, core: 0, wall: 0, exitlocked: 0, spike: 0, void: 0, budget: 0, won: 0, denied: 0, queuefull: 0 };
+const fxCounts = { slide: 0, stop: 0, core: 0, wall: 0, exitlocked: 0, spike: 0, void: 0, budget: 0, won: 0, denied: 0, queuefull: 0 };
 
 function currentField() {
   return state.phase === 'menu' ? fieldById(1) : fieldById(state.fieldId);
@@ -91,6 +91,7 @@ function playSfx(name) {
   if (!audioCtx) return;
   switch (name) {
     case 'slide': tone(520, 0.14, 'sine', 0.12, 880); break;
+    case 'stop': tone(170, 0.1, 'triangle', 0.18, 80); tone(90, 0.08, 'sine', 0.14, 60, 0.01); break;
     case 'core': tone(880, 0.12, 'triangle', 0.2); tone(1318, 0.18, 'triangle', 0.16, null, 0.05); break;
     case 'wall': tone(140, 0.12, 'square', 0.16, 90); break;
     case 'exitlocked': tone(330, 0.12, 'square', 0.12, 262); break;
@@ -120,12 +121,16 @@ function scheduleMusic() {
     if (step % 4 === 0) {
       const t0 = nextNoteTime;
       const osc = audioCtx.createOscillator(); const g = audioCtx.createGain();
-      osc.type = 'triangle'; osc.frequency.value = root;
+      // Lift >= 2: the bass alternates up an octave, so collecting
+      // cores audibly raises the whole loop, not just the arp.
+      const bassRoot = lift >= 2 && step === 8 ? root * 2 : root;
+      osc.type = 'triangle'; osc.frequency.value = bassRoot;
       g.gain.setValueAtTime(0.10, t0); g.gain.exponentialRampToValueAtTime(0.001, t0 + beat * 1.8);
       osc.connect(g); g.connect(masterGain); osc.start(t0); osc.stop(t0 + beat * 2);
     }
     if (step % 8 === 4) {
-      for (const semis of [0, 3, 7]) {
+      const padNotes = lift >= 1 ? [0, 3, 7, 10] : [0, 3, 7];
+      for (const semis of padNotes) {
         const t0 = nextNoteTime;
         const osc = audioCtx.createOscillator(); const g = audioCtx.createGain();
         osc.type = 'sine'; osc.frequency.value = root * 2 * Math.pow(2, semis / 12);
@@ -139,7 +144,7 @@ function scheduleMusic() {
       const t0 = nextNoteTime;
       const osc = audioCtx.createOscillator(); const g = audioCtx.createGain();
       osc.type = 'triangle'; osc.frequency.value = root * 4 * Math.pow(2, semis / 12);
-      g.gain.setValueAtTime(0.05, t0); g.gain.exponentialRampToValueAtTime(0.001, t0 + beat);
+      g.gain.setValueAtTime(0.05 + lift * 0.008, t0); g.gain.exponentialRampToValueAtTime(0.001, t0 + beat);
       osc.connect(g); g.connect(masterGain); osc.start(t0); osc.stop(t0 + beat * 1.1);
     }
     musicStep += 1;
@@ -182,7 +187,10 @@ let fieldGroup = null;
 let prism = null;
 let prismEdges = null;
 let coreVisuals = [];
+let spikeVisuals = [];
 let exitVisual = null;
+let stopRing = null;
+let stopRingT = 0;
 let stars = null;
 let webglOk = true;
 
@@ -380,6 +388,8 @@ function buildFieldScene(field) {
   if (fieldGroup) disposeGroup(fieldGroup);
   fieldGroup = new THREE.Group();
   coreVisuals = [];
+  spikeVisuals = [];
+  stopRingT = 0;
   const accent = new THREE.Color(field.accent);
   const tileGeo = new THREE.BoxGeometry(0.94, 0.16, 0.94);
   const tileMat = new THREE.MeshStandardMaterial({ color: 0x14204a, emissive: 0x0a1a3e, roughness: 0.35, metalness: 0.3 });
@@ -408,9 +418,10 @@ function buildFieldScene(field) {
         we.position.copy(wall.position);
         fieldGroup.add(we);
       } else if (field.spikes.has(cellKey(x, y))) {
-        const spike = new THREE.Mesh(spikeGeo, spikeMat);
+        const spike = new THREE.Mesh(spikeGeo, spikeMat.clone());
         spike.position.set(w.x, 0.47, w.z);
         fieldGroup.add(spike);
+        spikeVisuals.push(spike);
       }
     }
   }
@@ -458,7 +469,15 @@ function buildFieldScene(field) {
     disc.rotation.x = -Math.PI / 2;
     disc.position.set(w.x, 0.03, w.z);
     fieldGroup.add(disc);
-    exitVisual = { torus, disc };
+    // Beam of light once every core is gathered: the open gate must
+    // read from across the field, not just up close.
+    const beam = new THREE.Mesh(
+      new THREE.CylinderGeometry(0.16, 0.3, 3.2, 12, 1, true),
+      new THREE.MeshBasicMaterial({ color: 0xffd23d, transparent: true, opacity: 0, side: THREE.DoubleSide, depthWrite: false }),
+    );
+    beam.position.set(w.x, 1.6, w.z);
+    fieldGroup.add(beam);
+    exitVisual = { torus, disc, beam };
   }
   // The prism: a glowing octahedron-ish shard.
   {
@@ -469,6 +488,17 @@ function buildFieldScene(field) {
     prismEdges = new THREE.LineSegments(new THREE.EdgesGeometry(geo), new THREE.LineBasicMaterial({ color: 0xffffff }));
     prism.add(prismEdges);
     fieldGroup.add(prism);
+  }
+  // Stop ring: flashes on the landing cell when a slide ends, so the
+  // stop reads even when the prism lands far from the camera focus.
+  {
+    stopRing = new THREE.Mesh(
+      new THREE.RingGeometry(0.3, 0.46, 28),
+      new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0, side: THREE.DoubleSide }),
+    );
+    stopRing.rotation.x = -Math.PI / 2;
+    stopRing.position.set(0, 0.03, 0);
+    fieldGroup.add(stopRing);
   }
   scene.add(fieldGroup);
   frameCamera(field);
@@ -511,6 +541,17 @@ function syncCoreVisuals(run, t) {
     exitVisual.torus.scale.set(s, s, s);
     exitVisual.torus.material.emissiveIntensity = open ? 1.4 + Math.sin(t * 5) * 0.3 : 0.45;
     exitVisual.disc.material.opacity = open ? 0.45 : 0.18;
+    if (exitVisual.beam) exitVisual.beam.material.opacity = open ? 0.28 + Math.sin(t * 4) * 0.08 : 0;
+  }
+  // Spikes breathe: a pulsing hazard reads as danger at a glance
+  // (M1/M2 note: small red spikes were easy to overlook).
+  for (let i = 0; i < spikeVisuals.length; i++) {
+    spikeVisuals[i].material.emissiveIntensity = 0.7 + Math.sin(t * 4 + i * 1.3) * 0.35;
+  }
+  if (stopRing) {
+    stopRing.material.opacity = stopRingT > 0 ? stopRingT * 0.85 : 0;
+    const rs = 1 + (1 - stopRingT) * 0.7;
+    stopRing.scale.set(rs, rs, rs);
   }
 }
 
@@ -545,20 +586,33 @@ function fmtTime(sec) {
   const s = Math.floor(sec % 60);
   return m + ':' + String(s).padStart(2, '0');
 }
+let lastHudCores = -1;
 function updateHud() {
   const run = state.run;
   if (!run) return;
   const field = run.field;
   $('hud-field').textContent = `Field ${field.id} — ${field.name}`;
   $('hud-time').textContent = fmtTime(run.time);
-  $('hud-score').textContent = 'Score ' + run.score;
-  $('hud-cores').textContent = `Cores ${coresCollected(run)}/${field.cores.length}`;
+  // Live score: cores banked so far (bonuses land on the clear).
+  $('hud-score').textContent = 'Score ' + liveScore(run);
+  const coresNow = coresCollected(run);
+  const coresEl = $('hud-cores');
+  coresEl.textContent = `Cores ${coresNow}/${field.cores.length}`;
+  if (coresNow > lastHudCores && lastHudCores >= 0) {
+    coresEl.classList.remove('pulse');
+    void coresEl.offsetWidth; // restart the pulse animation
+    coresEl.classList.add('pulse');
+  }
+  lastHudCores = coresNow;
   const left = movesLeft(run);
-  $('hud-moves-left').textContent = left + ' left';
+  const leftEl = $('hud-moves-left');
+  leftEl.textContent = left + ' left';
+  leftEl.classList.toggle('low', left <= 2);
   const pct = Math.max(0, Math.min(100, (left / field.budget) * 100));
   const fill = $('hud-moves-fill');
   fill.style.width = pct + '%';
   fill.classList.toggle('low', left <= 2);
+  fill.classList.toggle('warn', left > 2 && left / field.budget <= 0.3);
 }
 
 // ------------------------------------------------------------------ flow
@@ -566,6 +620,7 @@ function startField(id) {
   const field = fieldById(id);
   if (!field) return;
   state.fieldId = id;
+  lastHudCores = -1;
   state.run = createRun(field);
   state.anim = null;
   state.inputQueue = [];
@@ -645,8 +700,18 @@ function onRunEnd() {
 
 // ------------------------------------------------------------------ input + slides
 const QUEUE_MAX = 6;
+function flashDpad(dir) {
+  const id = { N: 'btn-slide-n', S: 'btn-slide-s', W: 'btn-slide-w', E: 'btn-slide-e' }[dir];
+  const el = id && $(id);
+  if (!el) return;
+  el.classList.add('flash');
+  setTimeout(() => el.classList.remove('flash'), 160);
+}
 function queueSlide(dir) {
   if (state.phase !== 'playing') return;
+  // Every accepted input gets a visible ack, even when queued
+  // behind the current slide or the ready beat — never silence.
+  flashDpad(dir);
   if (state.anim || state.readyTimer > 0) {
     if (state.inputQueue.length >= QUEUE_MAX) {
       state.lastDenied = 'queuefull';
@@ -680,29 +745,59 @@ function doSlide(dir) {
     feedback('denied', worldPos);
     toast('The field is over — restart to glide again.');
   } else {
-    // Animate along the slide path (live feedback of the player's own action).
+    // Animate along the slide path (live feedback of the player's own
+    // action). Bundles are timed to the motion, not the input (M3):
+    // the whoosh fires now at the origin, core bursts fire as the
+    // prism passes each core cell, and stop / fail / clear bundles
+    // fire on arrival — so every event lands within ~100ms of the
+    // thing it describes.
     const ls = run.lastSlide;
+    const fromW = cellToWorld(field, ls ? ls.fromX : run.x, ls ? ls.fromY : run.y);
+    const originPos = { x: fromW.x, y: 0.6, z: fromW.z };
+    feedback('slide', originPos);
+    const gotCells = new Map();
+    if (ls) {
+      for (const idx of ls.got) {
+        const c = field.cores[idx];
+        if (c) gotCells.set(idx, { x: c.x, y: c.y });
+      }
+    }
+    const exitlocked = !!(run.lastEvent && run.lastEvent.type === 'exitlocked');
+    if (exitlocked) state.lastDenied = 'exitlocked';
     if (ls && ls.path.length > 0) {
       state.anim = {
         cells: [{ x: ls.fromX, y: ls.fromY }, ...ls.path],
         i: 0, t: 0, segDur: Math.max(0.05, 0.42 / ls.path.length),
         outcome: ls.outcome, dir, got: ls.got,
+        gotCells, firedCores: new Set(),
+        coresBefore: coresCollected(run) - ls.got.length,
+        totalCores: field.cores.length,
+        runOutcome: out, exitlocked, silent: false,
       };
+      // A core sitting on the start cell is collected instantly.
+      for (const [idx, cell] of gotCells) {
+        if (cell.x === ls.fromX && cell.y === ls.fromY) {
+          state.anim.firedCores.add(idx);
+          const n = state.anim.coresBefore + state.anim.firedCores.size;
+          feedback('core', originPos, `+${CORE_VALUE} · Core ${n}/${field.cores.length}`);
+          toast(`Core ${n}/${field.cores.length}`);
+        }
+      }
+    } else {
+      // No travel (degenerate slide): fire the arrival bundles now.
+      if (run.lastCore) {
+        feedback('core', worldPos, `+${CORE_VALUE} · Core ${run.lastCore.count}/${run.lastCore.total}`);
+        toast(`Core ${run.lastCore.count}/${run.lastCore.total}`);
+      }
+      if (exitlocked) {
+        feedback('exitlocked', worldPos, 'Gate locked');
+        toast(`Gate locked — ${run.lastEvent.count}/${run.lastEvent.total} cores.`);
+      }
+      if (out === 'spike') { feedback('spike', worldPos, 'Shattered!'); }
+      if (out === 'void') { feedback('void', worldPos, 'Void!'); }
+      if (out === 'budget') { feedback('budget', worldPos, 'Out of moves'); }
+      if (out === 'won') { feedback('won', worldPos, `Score ${run.score}`); }
     }
-    feedback('slide', worldPos);
-    if (run.lastCore) {
-      feedback('core', worldPos, `Core ${run.lastCore.count}/${run.lastCore.total}`);
-      toast(`Core ${run.lastCore.count}/${run.lastCore.total}`);
-    }
-    if (run.lastEvent && run.lastEvent.type === 'exitlocked') {
-      state.lastDenied = 'exitlocked';
-      feedback('exitlocked', worldPos, 'Gate locked');
-      toast(`Gate locked — ${run.lastEvent.count}/${run.lastEvent.total} cores.`);
-    }
-    if (out === 'spike') { feedback('spike', worldPos); }
-    if (out === 'void') { feedback('void', worldPos); }
-    if (out === 'budget') { feedback('budget', worldPos); }
-    if (out === 'won') { feedback('won', worldPos); }
   }
   updateHud();
   if (run.phase !== 'playing' && !state.anim) onRunEnd();
@@ -715,6 +810,19 @@ function updateAnim(dt) {
   while (anim.t >= anim.segDur && anim.i < anim.cells.length - 1) {
     anim.t -= anim.segDur;
     anim.i += 1;
+    // Core burst as the prism enters the core's cell (M3 timing).
+    if (!anim.silent && anim.gotCells) {
+      const cell = anim.cells[anim.i];
+      for (const [idx, c] of anim.gotCells) {
+        if (!anim.firedCores.has(idx) && c.x === cell.x && c.y === cell.y) {
+          anim.firedCores.add(idx);
+          const n = anim.coresBefore + anim.firedCores.size;
+          const cw = cellToWorld(field, c.x, c.y);
+          feedback('core', { x: cw.x, y: 0.6, z: cw.z }, `+${CORE_VALUE} · Core ${n}/${anim.totalCores}`);
+          toast(`Core ${n}/${anim.totalCores}`);
+        }
+      }
+    }
   }
   const a = cellToWorld(field, anim.cells[anim.i].x, anim.cells[anim.i].y);
   const bCell = anim.cells[Math.min(anim.i + 1, anim.cells.length - 1)];
@@ -725,11 +833,34 @@ function updateAnim(dt) {
   prism.rotation.y += dt * 6;
   const squash = 1 - Math.sin(k * Math.PI) * 0.12;
   prism.scale.set(1 / squash, squash, 1 / squash);
+  // Slide trail: ice spray kicked up behind the prism as it glides.
+  if (anim.i < anim.cells.length - 1) {
+    spawnParticles(prism.position.x, 0.25, prism.position.z, field.accent, 2, 0.7, 0.9);
+  }
   if (anim.i >= anim.cells.length - 1) {
     prism.scale.set(1, 1, 1);
     state.anim = null;
     syncPrism(true);
     const run = activeRun();
+    // Arrival bundles (M3): stop thud + ring on a clean landing,
+    // then the terminal bundle for how the slide ended.
+    if (!anim.silent && run) {
+      const landW = cellToWorld(field, run.x, run.y);
+      const landPos = { x: landW.x, y: 0.6, z: landW.z };
+      const out = anim.runOutcome;
+      if (out === 'moved' || out === 'won' || out === 'budget') {
+        feedback('stop', landPos);
+        if (stopRing) { stopRing.position.set(landW.x, 0.03, landW.z); stopRingT = 1; }
+      }
+      if (anim.exitlocked && run.lastEvent) {
+        feedback('exitlocked', landPos, 'Gate locked');
+        toast(`Gate locked — ${run.lastEvent.count}/${run.lastEvent.total} cores.`);
+      }
+      if (out === 'spike') { feedback('spike', landPos, 'Shattered!'); }
+      if (out === 'void') { feedback('void', landPos, 'Void!'); }
+      if (out === 'budget') { feedback('budget', landPos, 'Out of moves'); }
+      if (out === 'won') { feedback('won', landPos, `Score ${run.score}`); }
+    }
     if (state.phase === 'playing' && run && run.phase !== 'playing') {
       onRunEnd();
       return;
@@ -765,7 +896,7 @@ function demoStep(dt) {
     state.anim = {
       cells: [{ x: ls.fromX, y: ls.fromY }, ...ls.path],
       i: 0, t: 0, segDur: Math.max(0.05, 0.42 / ls.path.length),
-      outcome: ls.outcome, dir, got: ls.got,
+      outcome: ls.outcome, dir, got: ls.got, silent: true,
     };
   }
   state.demoTimer = 0.55;
@@ -919,7 +1050,7 @@ function info() {
     movesLeft: run ? movesLeft(run) : 0,
     cores: run ? coresCollected(run) : 0,
     total: field.cores.length,
-    score: run ? run.score : 0,
+    score: run ? liveScore(run) : 0,
     time: run ? run.time : 0,
     lastDenied: state.lastDenied,
     demoStep: state.demoStep,
@@ -950,6 +1081,7 @@ function loop(now) {
   const dt = rawDt * state.timeScale;
   // Trauma decays in real time.
   state.trauma = Math.max(0, state.trauma - rawDt * 1.6);
+  stopRingT = Math.max(0, stopRingT - rawDt * 2.2);
   state.flashT = Math.max(0, state.flashT - rawDt * 2.5);
   $('hit-flash').style.opacity = state.flashT > 0 ? String(Math.min(0.5, state.flashT)) : '0';
 

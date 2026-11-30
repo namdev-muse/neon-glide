@@ -1,4 +1,4 @@
-// Neon Glide v0.2.0 — pure simulation core (no DOM, no Three.js).
+// Neon Glide v0.3.0 — pure simulation core (no DOM, no Three.js).
 //
 // A 3D neon ice-slide puzzle: a glowing light-prism sits on a floating
 // ice field (grid). The ONE mechanic: momentum sliding. Tap a
@@ -21,7 +21,7 @@
 // Deterministic: fields are hand-built from fixed grids; the slide
 // and the solver give identical results for identical inputs.
 
-export const VERSION = '0.2.0';
+export const VERSION = '0.3.0';
 
 export const DIRS = {
   E: { x: 1, y: 0 },
@@ -515,18 +515,32 @@ export function allCores(run) {
   return coresCollected(run) === run.field.cores.length;
 }
 
+export const CORE_VALUE = 250; // points per core on a clear (live HUD score)
+export const CORE_VALUE_LOSS = 100; // points per core banked on a loss
+
 export function finishScore(run) {
   const cores = coresCollected(run);
   if (run.phase === 'won') {
     const eff = Math.max(0, run.field.budget - run.moves) * 100;
     const timeBonus = Math.max(0, Math.round((run.field.parTime - run.time) * 10));
-    run.scoreParts = { clear: 1000, cores: cores * 250, efficiency: eff, time: timeBonus };
-    run.score = 1000 + cores * 250 + eff + timeBonus;
+    run.scoreParts = { clear: 1000, cores: cores * CORE_VALUE, efficiency: eff, time: timeBonus };
+    run.score = 1000 + cores * CORE_VALUE + eff + timeBonus;
   } else {
-    run.scoreParts = { cores: cores * 100 };
-    run.score = cores * 100;
+    run.scoreParts = { cores: cores * CORE_VALUE_LOSS };
+    run.score = cores * CORE_VALUE_LOSS;
   }
   return run.score;
+}
+
+// Live (provisional) score shown on the HUD during play: cores banked
+// so far at clear value. The clear/efficiency/time bonuses only land
+// on the win, so the HUD never promises points the run hasn't earned
+// yet — but it also never sits at 0 while cores are being collected
+// (M1/M2 playtest note, closed in M3).
+export function liveScore(run) {
+  if (!run) return 0;
+  if (run.phase === 'won' || run.phase === 'lost') return run.score;
+  return coresCollected(run) * CORE_VALUE;
 }
 
 // Clear ranks: all three tiers must be reachable inside the move
@@ -678,6 +692,7 @@ export function isFieldUnlocked(save, fieldId) {
 // a bundle of layered responses within ~100ms.
 export const FEEDBACK = {
   slide: { trauma: 0.1, hitStop: 0, sfx: 'slide', flash: 0, particles: 8 },
+  stop: { trauma: 0.14, hitStop: 0, sfx: 'stop', flash: 0, particles: 12 },
   core: { trauma: 0.4, hitStop: 0.05, sfx: 'core', flash: 0.08, particles: 26 },
   wall: { trauma: 0.18, hitStop: 0, sfx: 'wall', flash: 0, particles: 6 },
   exitlocked: { trauma: 0.12, hitStop: 0, sfx: 'exitlocked', flash: 0, particles: 8 },
