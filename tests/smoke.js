@@ -1,4 +1,4 @@
-// Neon Glide v0.5.0 — smoke tests for the pure sim (physics.js).
+// Neon Glide v1.0.0 — smoke tests for the pure sim (physics.js).
 // Run: node tests/smoke.js
 import {
   VERSION, FIELDS, fieldById, createRun, startRun, slide, solve, solveFrom,
@@ -16,7 +16,7 @@ function check(name, cond, extra) {
 }
 
 console.log('smoke: Neon Glide ' + VERSION);
-check('version is 0.5.0', VERSION === '0.5.0', VERSION);
+check('version is 1.0.0', VERSION === '1.0.0', VERSION);
 check('12 fields defined', FIELDS.length === 12);
 check('solver pars strictly increasing (difficulty curve)', FIELDS.every((f, i) => i === 0 || f.parMoves > FIELDS[i - 1].parMoves),
   FIELDS.map((f) => f.parMoves).join(','));

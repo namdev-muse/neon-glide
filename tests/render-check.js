@@ -1,4 +1,4 @@
-// Neon Glide v0.5.0 — headless browser render check.
+// Neon Glide v1.0.0 — headless browser render check.
 // Serves the game dir over local HTTP, loads it in a headless browser,
 // and asserts the M1 core + M2 field craft, by hook and by eye:
 //   - the menu renders over a LIVE 3D demo (the solver glides the prism
